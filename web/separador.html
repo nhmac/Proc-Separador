@@ -437,13 +437,28 @@ const Logica = (() => {
   // precisamente aí (o pdfplumber lê-o). Por isso a leitura faz-se numa cópia com a caixa de
   // todas as páginas alargada: as coordenadas do PDF não mudam, só deixa de haver corte.
   async function abrirParaLeitura(dados) {
-    const copia = await PDFLib.PDFDocument.load(dados, { updateMetadata: false });
+    return (await lerParaAnalise(dados)).pdf;
+  }
+
+  // O mesmo, a devolver também a caixa e a rotação de cada página (lidas antes de alargar as
+  // caixas). Poupa memória nos PDFs grandes (1.10): o PDF só é carregado uma vez no pdf-lib, e os
+  // bytes da cópia passam para o pdf.js sem mais uma cópia (ninguém mais os usa).
+  async function lerParaAnalise(dados) {
+    let copia = await PDFLib.PDFDocument.load(dados, { updateMetadata: false });
+    const paginas = copia.getPages();
+    const caixas = paginas.map(caixaDe);
+    const rotacoes = paginas.map(p => p.getRotation().angle);
     const L = 100000;
-    for (const p of copia.getPages()) {
+    for (const p of paginas) {
       p.setMediaBox(-L, -L, 2 * L, 2 * L);
       p.setCropBox(-L, -L, 2 * L, 2 * L);
     }
-    return abrirPdfjs(await copia.save({ useObjectStreams: false }));
+    const bytes = await copia.save({ useObjectStreams: false });
+    copia = null;
+    const pdf = await pdfjsLib.getDocument({
+      data: bytes, isEvalSupported: false, disableFontFace: true, verbosity: 0,
+    }).promise;
+    return { pdf, caixas, rotacoes };
   }
 
   // Caixa da página como o pdfplumber a usa: a MediaBox. Nas coordenadas dele x é o do PDF e
@@ -981,35 +996,45 @@ const Logica = (() => {
   // as folhas de cada família.
   async function separar(dados, nomePdf, { progresso = () => {}, tipo = "auto" } = {}) {
     if (!TIPOS[tipo] && tipo !== "auto") throw new Error(`Tipo de PDF desconhecido: ${tipo}`);
-    let origem, pdf;
+    let pdf, caixas, rotacoes;
     progresso(0, { fase: "abrir" });
     try {
-      origem = await PDFLib.PDFDocument.load(dados, { updateMetadata: false });
-      pdf = await abrirParaLeitura(dados);
+      ({ pdf, caixas, rotacoes } = await lerParaAnalise(dados));
     } catch (e) {
       throw new Error(`Não consegui ler o PDF: ${e.message || e}`);
     }
+    // Memória (1.10): o pdf.js fecha-se antes de o original ser carregado para as partes, para os
+    // dois não estarem abertos ao mesmo tempo
+    let info;
     try {
-      const paginasLib = origem.getPages();
-      if (pdf.numPages !== paginasLib.length) {
+      if (pdf.numPages !== caixas.length) {
         throw new Error("O pdf.js e o pdf-lib não leem o mesmo número de páginas; nada foi escrito.");
       }
-      const caixas = paginasLib.map(caixaDe);
       // A base é o papel com mais folhas, por isso as inserções são no máximo metade das folhas:
       // até 2 × LIMITE_INSERCOES folhas sai sempre uma só parte e a análise é a barra toda. Acima
       // disso pode haver partes, e a escrita leva cerca de 30 % do tempo (medido no triplicado).
       const peso = pdf.numPages > 2 * LIMITE_INSERCOES ? 0.7 : 1;
-      const info = await analisarPaginas(pdf, caixas, (x, d) => progresso(peso * x, { fase: "analisar", ...d }), tipo);
-      const efetivo = tipo === "auto" ? classificarAuto(info) : tipo;
-      verificarFormato(info, paginasLib.map(p => p.getRotation().angle), efetivo);
-      const plano = planoImpressao(info);
-      const pdfs = await pdfsPartes(origem, info, nomePdf, plano.partes,
-        (x, d) => progresso(peso + (1 - peso) * x, { fase: "partes", ...d }));
-      progresso(1);
-      return { info, plano, pdfs, nPaginas: info.length, tipo: efetivo, composicao: composicao(info), avisos: plano.avisos };
+      info = await analisarPaginas(pdf, caixas, (x, d) => progresso(peso * x, { fase: "analisar", ...d }), tipo);
     } finally {
-      pdf.destroy();
+      await pdf.destroy();
+      pdf = null;
     }
+    const efetivo = tipo === "auto" ? classificarAuto(info) : tipo;
+    verificarFormato(info, rotacoes, efetivo);
+    const plano = planoImpressao(info);
+    let pdfs = [];
+    if (plano.partes.length > 1) {
+      let origem;
+      try {
+        origem = await PDFLib.PDFDocument.load(dados, { updateMetadata: false });
+      } catch (e) {
+        throw new Error(`Não consegui ler o PDF: ${e.message || e}`);
+      }
+      pdfs = await pdfsPartes(origem, info, nomePdf, plano.partes,
+        (x, d) => progresso(0.7 + 0.3 * x, { fase: "partes", ...d }));
+    }
+    progresso(1);
+    return { info, plano, pdfs, nPaginas: info.length, tipo: efetivo, composicao: composicao(info), avisos: plano.avisos };
   }
 
   // ------------------------------------------------------------ Álbuns DBP - Divisão blocos (1.9)
