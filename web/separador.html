@@ -215,6 +215,9 @@
   .ignorados { font-size: 13px; color: var(--texto-sec); white-space: pre-wrap; overflow-wrap: anywhere; }
   .linha-combinado { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; }
   .linha-combinado .btn-principal { width: auto; min-width: 200px; }
+  .resultado-combinar { padding: 16px 20px; display: grid; gap: 10px; }
+  .resultado-combinar b { font: 600 16px/1.3 var(--display); }
+  .tempo-combinar { font: 600 28px/1.1 var(--display); color: var(--texto); font-variant-numeric: tabular-nums; }
   .inserir { display: grid; gap: 14px; }
   .linha-inserir { display: grid; gap: 6px; }
   .campo { display: flex; gap: 8px; align-items: stretch; }
@@ -277,6 +280,7 @@
     <div class="modos" role="radiogroup" aria-labelledby="rotulo-modos">
       <label class="modo"><input type="radio" name="modo" value="original" checked><span>Normal<span class="desc">Imprime o PDF pela ordem em que está. Serve para todos os PDFs DBP, DBC e FTX.</span></span></label>
       <label class="modo"><input type="radio" name="modo" value="blocos"><span><span data-nome-modo-blocos>Álbuns DBP - Divisão blocos</span><span class="desc">Só para álbuns DBP. Separa o lote em blocos: com cópia, sem cópia e índices.</span></span></label>
+      <label class="modo"><input type="radio" name="modo" value="combinar"><span>Só combinar<span class="desc">Junta as etiquetas pela ordem das pastas e devolve o PDF combinado, com o tempo que demorou. Não separa.</span></span></label>
     </div>
     <div class="secao">PDF</div>
     <button class="btn" id="btn-pdf" type="button">Escolher PDF…</button>
@@ -325,6 +329,14 @@
       <div class="nota" id="lista-nota"></div>
       <ol id="lista-ordem"></ol>
       <div class="ignorados" id="lista-ignorados" hidden></div>
+    </section>
+
+    <!-- Modo Só combinar (1.10): o PDF combinado e o tempo -->
+    <section class="card resultado-combinar" id="resultado-combinar" aria-label="PDF combinado" hidden>
+      <b id="combinar-titulo"></b>
+      <div class="tempo-combinar" id="combinar-tempo"></div>
+      <div class="nota" id="combinar-detalhe"></div>
+      <div class="linha-combinado" id="combinar-botao"></div>
     </section>
 
     <section id="vista" aria-label="Plano de impressão">
@@ -1636,7 +1648,7 @@ function criarProgresso(el, tituloBase = document.title) {
   // Modo de operação (1.9): "original" (o de sempre, pela ordem do PDF) ou "blocos" (Álbuns DBP -
   // Divisão blocos). Escolhido à mão; o modo em blocos nunca é escolhido sozinho.
   let modo = "original";
-  const nomeModo = m => (m === "blocos" ? Logica.NOME_MODO_BLOCOS : "Normal");
+  const nomeModo = m => (m === "blocos" ? Logica.NOME_MODO_BLOCOS : m === "combinar" ? "Só combinar" : "Normal");
   document.querySelectorAll("[data-nome-modo-blocos]").forEach(e => { e.textContent = Logica.NOME_MODO_BLOCOS; });
   document.querySelectorAll('input[name="modo"]').forEach(r => r.addEventListener("change", () => {
     if (!r.checked || ocupado) return;
@@ -1954,6 +1966,42 @@ function criarProgresso(el, tituloBase = document.title) {
     return pdf === atual;
   }
 
+  // Modo Só combinar (1.10): junta as etiquetas (sempre de novo, para o tempo ser o de juntar),
+  // mostra quanto demorou e devolve o PDF combinado. Não separa nada.
+  async function soCombinar() {
+    if (!pdf.etiquetas) {
+      await mensagem("O modo Só combinar junta etiquetas: largue as pastas das encomendas " +
+        "(ou os ficheiros _label.pdf) em vez de um PDF já combinado.", "info");
+      return;
+    }
+    trabalho = null;
+    atualizarVista();
+    const atual = pdf;
+    atual.dados = null;
+    atual.combinado = null;
+    const t0 = performance.now();
+    if (!(await juntar())) return;
+    const segundos = (performance.now() - t0) / 1000;
+    if (pdf !== atual) return;
+    trabalho = { modo: "combinar", nome: atual.nome, combinado: atual.combinado, segundos,
+      etiquetas: atual.etiquetas.length, folhas: atual.folhas, bytes: atual.dados.byteLength };
+    mostrarCombinar();
+    atualizarVista();
+    estadoPdf(`OK · ${plural(atual.folhas, "folha", "folhas")} juntas ✓`, "ok");
+    estado(`PDF combinado em ${segundosTxt(segundos)}`);
+  }
+
+  const segundosTxt = s => `${s.toLocaleString("pt-PT", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`;
+
+  function mostrarCombinar() {
+    const t = trabalho;
+    $("combinar-titulo").textContent = `${plural(t.etiquetas, "etiqueta junta", "etiquetas juntas")} · ${plural(t.folhas, "folha", "folhas")}`;
+    $("combinar-tempo").textContent = segundosTxt(t.segundos);
+    $("combinar-detalhe").textContent = `Tempo de juntar (ler as etiquetas, juntar e conferir as folhas), ${tamanho(t.bytes)}. ` +
+      "Para medir outra vez, carregue em Separar de novo.";
+    $("combinar-botao").replaceChildren(...botaoCombinado());
+  }
+
   // O PDF combinado para descarregar: só existe quando as etiquetas foram juntas pela app
   function botaoCombinado() {
     const { nome, combinado: blob } = trabalho;
@@ -1998,6 +2046,8 @@ function criarProgresso(el, tituloBase = document.title) {
       await mensagem("As bibliotecas de PDF não carregaram. Recarregue a página.", "erro");
       return;
     }
+    // Modo Só combinar (1.10, para medir tempos): junta sempre de novo e só devolve o combinado
+    if (modo === "combinar") { await soCombinar(); return; }
     // Etiquetas (1.10): juntam-se primeiro; depois segue tudo como com um PDF combinado
     if (pdf.etiquetas && !pdf.dados && !(await juntar())) return;
 
@@ -2077,7 +2127,9 @@ function criarProgresso(el, tituloBase = document.title) {
   function atualizarVista() {
     // Etiquetas por juntar (1.10): a lista à vista até haver resultado
     const lista = !!(pdf && pdf.etiquetas) && !trabalho;
-    $("vista").hidden = !trabalho;
+    const combinado = !!trabalho && trabalho.modo === "combinar";
+    $("resultado-combinar").hidden = !combinado;
+    $("vista").hidden = !trabalho || combinado;
     $("lista-etiquetas").hidden = !lista;
     if (lista) mostrarLista();
     $("vazio").hidden = !!trabalho || lista;
