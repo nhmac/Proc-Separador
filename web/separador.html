@@ -197,6 +197,24 @@
   .ficheiro { font: 13px/1.4 var(--mono); color: var(--texto-sec); overflow-wrap: anywhere; }
   .dica { font-size: 12.5px; color: var(--texto-sec); }
   .valor .btn-principal { width: auto; min-width: 200px; }
+
+  /* Etiquetas para juntar (1.10) */
+  .campo-nome {
+    width: 100%; height: 38px; padding: 0 10px; border-radius: 6px; box-sizing: border-box;
+    background: var(--sub); border: 1px solid var(--borda); color: var(--texto); font: 13.5px var(--mono);
+  }
+  .campo-nome:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .nota-nome { margin-top: 6px; font-size: 12.5px; color: var(--texto-sec); overflow-wrap: anywhere; }
+  .lista-etiquetas { padding: 14px 20px; display: grid; gap: 8px; }
+  .lista-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .lista-topo b { font: 600 16px/1.3 var(--display); }
+  .btn-pequeno { width: auto; height: 30px; padding: 0 12px; font-size: 13px; }
+  #lista-ordem { margin: 4px 0 0; padding-left: 3.2em; max-height: 55vh; overflow-y: auto; font: 13px/1.7 var(--mono); }
+  #lista-ordem .grupo { border-top: 1px dashed var(--borda); margin-top: 4px; padding-top: 4px; }
+  #lista-ordem .pasta { color: var(--texto-sec); }
+  .ignorados { font-size: 13px; color: var(--texto-sec); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .linha-combinado { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; }
+  .linha-combinado .btn-principal { width: auto; min-width: 200px; }
   .inserir { display: grid; gap: 14px; }
   .linha-inserir { display: grid; gap: 6px; }
   .campo { display: flex; gap: 8px; align-items: stretch; }
@@ -262,11 +280,17 @@
     </div>
     <div class="secao">PDF</div>
     <button class="btn" id="btn-pdf" type="button">Escolher PDF…</button>
-    <input id="input-pdf" type="file" accept=".pdf,application/pdf" hidden>
+    <input id="input-pdf" type="file" accept=".pdf,application/pdf" multiple hidden>
     <div class="chip" id="chip">
       <div class="nome" id="nome-pdf">Nenhum PDF escolhido</div>
       <div class="folhas" id="folhas-pdf" hidden></div>
       <div class="estado-pdf" id="estado-pdf" hidden></div>
+    </div>
+    <!-- Só com etiquetas para juntar (1.10): o nome do PDF combinado e dos ficheiros gerados -->
+    <div id="bloco-nome" hidden>
+      <label class="secao" for="nome-ficheiros">Nome dos ficheiros</label>
+      <input class="campo-nome" id="nome-ficheiros" type="text" spellcheck="false" autocomplete="off" maxlength="60">
+      <div class="nota-nome" id="nota-nome"></div>
     </div>
 
     <div class="privado">
@@ -276,7 +300,7 @@
 
     <div class="rodape">
       <button class="btn-principal" id="btn-separar" type="button">Separar</button>
-      <div class="versao">Versão web 1.9.5</div>
+      <div class="versao">Versão web 1.10</div>
     </div>
   </aside>
 
@@ -292,6 +316,17 @@
 
     <div class="vazio" id="vazio" hidden></div>
 
+    <!-- Etiquetas por juntar (1.10): a ordem em que vão entrar no PDF combinado -->
+    <section class="card lista-etiquetas" id="lista-etiquetas" aria-label="Etiquetas a juntar" hidden>
+      <div class="lista-topo">
+        <b id="lista-titulo"></b>
+        <button class="btn btn-pequeno" id="btn-limpar" type="button">Limpar</button>
+      </div>
+      <div class="nota" id="lista-nota"></div>
+      <ol id="lista-ordem"></ol>
+      <div class="ignorados" id="lista-ignorados" hidden></div>
+    </section>
+
     <section id="vista" aria-label="Plano de impressão">
       <div class="card resumo">
         <div id="nome-trabalho"></div>
@@ -302,6 +337,8 @@
         </div>
         <div id="linha-tipos"></div>
         <div id="linha-conferencia"></div>
+        <!-- Só com etiquetas juntas pela app (1.10) -->
+        <div class="linha-combinado" id="linha-combinado" hidden></div>
       </div>
 
       <!-- Só com várias partes -->
@@ -321,7 +358,7 @@
     </div>
   </form>
 </dialog>
-<div class="largar" id="largar" hidden>Largue o PDF de encomendas</div>
+<div class="largar" id="largar" hidden>Largue o PDF de encomendas, ou as etiquetas / pastas das encomendas</div>
 
 <script src="vendor/pdfjs/pdf.min.js"></script>
 <script src="vendor/pdf-lib/pdf-lib.min.js"></script>
@@ -1431,7 +1468,51 @@ const Logica = (() => {
       sequencia: seq.map(x => (x.k === "src" ? x.i : x.k === "branco" ? "branco" : x.k)), papeis: seq.map(x => x.papel) };
   }
 
+  // ---- juntar etiquetas (1.10): substitui o "Combinar" do Acrobat/PDFgear. Entram só os
+  // *_label.pdf, pela ordem das pastas como o Explorador as mostra (Nome, crescente).
+  const ehEtiqueta = nome => /_label\.pdf$/iu.test(nome || "");
+  // Comparação "natural" de nomes, como o Explorador: números pelo valor, sem distinguir
+  // maiúsculas. A mesma pasta-mãe junta-se; numa pasta, as subpastas vêm antes dos ficheiros.
+  const colador = new Intl.Collator("pt", { numeric: true, sensitivity: "base" });
+  function compararCaminhos(a, b) {
+    const sa = a.split("/").filter(Boolean), sb = b.split("/").filter(Boolean);
+    for (let i = 0; i < Math.min(sa.length, sb.length); i++) {
+      if (sa[i] === sb[i]) continue;
+      const pastaA = i < sa.length - 1, pastaB = i < sb.length - 1;
+      if (pastaA !== pastaB) return pastaA ? -1 : 1;
+      return colador.compare(sa[i], sb[i]) || (sa[i] < sb[i] ? -1 : 1);
+    }
+    return sa.length - sb.length;
+  }
+  // itens: [{caminho, nome, ...}] → os mesmos objetos, por ordem
+  const ordenarEtiquetas = itens => [...itens].sort((x, y) => compararCaminhos(x.caminho, y.caminho));
+
+  // etiquetas: [{nome, ler: () => Promise<ArrayBuffer|Uint8Array>}], pela ordem final. Junta as
+  // páginas de cada uma, tal e qual e pela ordem de cada ficheiro. Devolve {bytes, folhas: [n por
+  // etiqueta]}. Uma etiqueta ilegível ou sem páginas para tudo: nada é entregue.
+  async function juntarEtiquetas(etiquetas, { progresso = () => {} } = {}) {
+    if (!etiquetas.length) throw new Error("Não há etiquetas para juntar.");
+    const saida = await PDFLib.PDFDocument.create({ updateMetadata: false });
+    const folhas = [];
+    for (const [k, et] of etiquetas.entries()) {
+      progresso(k / etiquetas.length, { fase: "juntar", atual: k + 1, total: etiquetas.length, nome: et.nome });
+      let doc;
+      try {
+        doc = await PDFLib.PDFDocument.load(await et.ler(), { updateMetadata: false });
+      } catch (e) {
+        throw new Error(`Não consegui ler a etiqueta ${et.nome} (${e.message || e}). Nada foi junto.`);
+      }
+      if (!doc.getPageCount()) throw new Error(`A etiqueta ${et.nome} não tem páginas. Nada foi junto.`);
+      for (const p of await saida.copyPages(doc, doc.getPageIndices())) saida.addPage(p);
+      folhas.push(doc.getPageCount());
+    }
+    const bytes = await saida.save();
+    progresso(1);
+    return { bytes, folhas };
+  }
+
   return {
+    ehEtiqueta, compararCaminhos, ordenarEtiquetas, juntarEtiquetas,
     PAPEL, PERFIL, TIPOS, FAMILIAS, MISTO, nomeTipo, separar, contarFolhas, nomeSeguro, semExtensao,
     // expostas para os testes
     palavras, imagens, numeroNoCabecalho, detectaEtiqueta, analisarPaginas, caixaDe, abrirParaLeitura, descricaoPaginas,
@@ -1618,6 +1699,7 @@ function criarProgresso(el, tituloBase = document.title) {
     pdf = null;
     trabalho = null;
     aLer = true;
+    $("bloco-nome").hidden = true;
     $("btn-separar").disabled = true;
     $("chip").classList.remove("escolhido");
     $("nome-pdf").textContent = ficheiro.name;
@@ -1655,12 +1737,51 @@ function criarProgresso(el, tituloBase = document.title) {
 
   $("btn-pdf").addEventListener("click", () => $("input-pdf").click());
   $("input-pdf").addEventListener("change", e => {
-    const f = e.target.files[0];
+    const fs = [...e.target.files];
     e.target.value = "";
-    if (f) definirPdf(f);
+    escolhidos(fs.map(f => ({ caminho: `/${f.name}`, ficheiro: f })));
   });
 
-  // Arrastar o PDF para a janela. Só um de cada vez: com vários não se escolhe nenhum.
+  // Um PDF combinado (o de sempre) ou etiquetas para juntar (1.10). Etiquetas = *_label.pdf,
+  // soltas ou dentro das pastas das encomendas; o resto que vier nas pastas é ignorado.
+  async function escolhidos(itens) {
+    if (ocupado || !itens.length) return;
+    const etiquetas = itens.filter(it => Logica.ehEtiqueta(it.ficheiro.name));
+    const soltos = itens.filter(it => it.caminho.split("/").filter(Boolean).length === 1);
+    if (!etiquetas.length) {
+      if (itens.length === 1 && soltos.length === 1) { definirPdf(itens[0].ficheiro); return; }
+      const pdfs = itens.filter(it => /\.pdf$/iu.test(it.ficheiro.name));
+      if (soltos.length === itens.length && pdfs.length > 1) {
+        let linhas = pdfs.slice(0, 10).map(it => `• ${it.ficheiro.name}`).join("\n");
+        if (pdfs.length > 10) linhas += `\n… e mais ${pdfs.length - 10}`;
+        await mensagem("Largue só um PDF combinado de cada vez.\n\nPara juntar etiquetas, use os ficheiros " +
+          `*_label.pdf ou as pastas das encomendas.\n\n${linhas}`);
+      } else {
+        await mensagem("Não encontrei nenhuma etiqueta (ficheiro terminado em _label.pdf) no que largou.");
+      }
+      return;
+    }
+    if (etiquetas.length < itens.length && soltos.some(it => !Logica.ehEtiqueta(it.ficheiro.name) && /\.pdf$/iu.test(it.ficheiro.name))) {
+      await mensagem("Largou etiquetas e outro PDF ao mesmo tempo. Largue só as etiquetas (ou as pastas), " +
+        "ou só um PDF combinado.");
+      return;
+    }
+    juntarLista(etiquetas, itens.filter(it => !Logica.ehEtiqueta(it.ficheiro.name)));
+  }
+
+  // Arrastar para a janela: um PDF combinado, ou etiquetas / pastas das encomendas (1.10)
+  const lerEntradas = leitor => new Promise((ok, falha) => leitor.readEntries(ok, falha));
+  const ficheiroDe = entrada => new Promise((ok, falha) => entrada.file(ok, falha));
+  async function recolher(entrada, lista) {
+    if (entrada.isFile) {
+      lista.push({ caminho: entrada.fullPath || `/${entrada.name}`, ficheiro: await ficheiroDe(entrada) });
+    } else if (entrada.isDirectory) {
+      const leitor = entrada.createReader();
+      for (let lote = await lerEntradas(leitor); lote.length; lote = await lerEntradas(leitor)) {
+        for (const e of lote) await recolher(e, lista);
+      }
+    }
+  }
   let arrastos = 0;
   addEventListener("dragenter", e => { if (ocupado) return; e.preventDefault(); arrastos++; $("largar").hidden = false; });
   addEventListener("dragleave", () => { if (--arrastos <= 0) { arrastos = 0; $("largar").hidden = true; } });
@@ -1670,20 +1791,181 @@ function criarProgresso(el, tituloBase = document.title) {
     arrastos = 0;
     $("largar").hidden = true;
     if (ocupado) return;
-    const entradas = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry());
+    // As entradas só valem durante o evento: tiram-se já, antes de qualquer await
+    const entradas = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
     const ficheiros = [...e.dataTransfer.files];
-    if (ficheiros.length > 1) {
-      let linhas = ficheiros.slice(0, 10).map(f => `• ${f.name}`).join("\n");
-      if (ficheiros.length > 10) linhas += `\n… e mais ${ficheiros.length - 10}`;
-      await mensagem(`Largue só um PDF de cada vez.\n\n${linhas}`);
+    const itens = [];
+    try {
+      if (entradas.length) for (const en of entradas) await recolher(en, itens);
+      else for (const f of ficheiros) itens.push({ caminho: `/${f.name}`, ficheiro: f });
+    } catch (erro) {
+      await mensagem(`Não consegui ler o que largou.\n\n${erro.message || erro}`, "erro");
       return;
     }
-    if (entradas[0] && entradas[0].isDirectory) {
-      await mensagem(`Não é possível usar:\n\n${entradas[0].name}\n\n(é uma pasta, não um PDF)`);
-      return;
-    }
-    if (ficheiros.length === 1) definirPdf(ficheiros[0]);
+    escolhidos(itens);
   });
+
+  // ---------------------------------------------------------------- etiquetas para juntar (1.10)
+  const doisDig = n => String(n).padStart(2, "0");
+  const nomePadrao = () => { const d = new Date(); return `Combinado_${doisDig(d.getDate())}-${doisDig(d.getMonth() + 1)}-${d.getFullYear()}`; };
+  const nomeEscolhido = () => `${Logica.nomeSeguro(Logica.semExtensao($("nome-ficheiros").value.trim()), nomePadrao())}.pdf`;
+  const pastaDe = caminho => { const s = caminho.split("/").filter(Boolean); return s.length > 1 ? s[s.length - 2] : ""; };
+
+  // Cada largada é um grupo: as etiquetas dele entram ordenadas pelas pastas, a seguir às que já lá
+  // estavam (como no PDFgear, grupo a grupo). Uma etiqueta repetida (mesmo nome) não entra duas vezes.
+  async function juntarLista(etiquetas, outros) {
+    const continuar = !!(pdf && pdf.etiquetas);
+    const antes = continuar ? pdf.etiquetas : [];
+    const vistos = new Set(antes.map(e => e.nome.toLowerCase()));
+    const grupo = continuar ? pdf.grupos + 1 : 1;
+    const novas = [], repetidas = [];
+    for (const it of Logica.ordenarEtiquetas(etiquetas)) {
+      const nome = it.ficheiro.name;
+      if (vistos.has(nome.toLowerCase())) { repetidas.push(nome); continue; }
+      vistos.add(nome.toLowerCase());
+      novas.push({ nome, caminho: it.caminho, pasta: pastaDe(it.caminho), ficheiro: it.ficheiro, grupo });
+    }
+    if (!novas.length) {
+      await mensagem(`Estas etiquetas já estão na lista:\n\n${repetidas.slice(0, 10).map(n => `• ${n}`).join("\n")}`);
+      return;
+    }
+    leituras++;          // uma leitura de PDF ainda a decorrer deixa de contar
+    aLer = false;
+    trabalho = null;
+    if (!continuar) $("nome-ficheiros").value = nomePadrao();
+    pdf = {
+      nome: nomeEscolhido(), dados: null, folhas: null, grupos: grupo,
+      etiquetas: [...antes, ...novas],
+      ignorados: [...(continuar ? pdf.ignorados : []), ...outros.map(o => o.caminho.split("/").filter(Boolean).join(" › "))],
+    };
+    $("btn-separar").disabled = false;
+    $("chip").classList.add("escolhido");
+    $("nome-pdf").textContent = `${plural(pdf.etiquetas.length, "etiqueta", "etiquetas")} para juntar`;
+    $("folhas-pdf").textContent = pdf.grupos > 1 ? `${pdf.grupos} grupos, pela ordem em que os largou` : "";
+    $("folhas-pdf").hidden = pdf.grupos < 2;
+    $("bloco-nome").hidden = false;
+    notaNome();
+    estadoPdf("Por juntar e separar");
+    estado("Pronto");
+    atualizarVista();
+    if (repetidas.length) {
+      await mensagem(`${plural(repetidas.length, "etiqueta já estava", "etiquetas já estavam")} na lista e não ` +
+        `${repetidas.length === 1 ? "entrou" : "entraram"} outra vez:\n\n${repetidas.slice(0, 10).map(n => `• ${n}`).join("\n")}`);
+    }
+  }
+
+  function notaNome() {
+    if (!pdf || !pdf.etiquetas) return;
+    $("nota-nome").textContent = `PDF combinado: ${pdf.nome}`;
+  }
+
+  // Mudar o nome depois de separar deita fora o resultado: os ficheiros gerados tinham o nome antigo
+  $("nome-ficheiros").addEventListener("input", () => {
+    if (!pdf || !pdf.etiquetas || ocupado) return;
+    pdf.nome = nomeEscolhido();
+    notaNome();
+    if (trabalho) {
+      trabalho = null;
+      atualizarVista();
+      estadoPdf("Por separar");
+      estado("Nome mudado · carregue em Separar de novo");
+    }
+  });
+
+  $("btn-limpar").addEventListener("click", () => {
+    if (ocupado) return;
+    leituras++;
+    pdf = null;
+    trabalho = null;
+    $("chip").classList.remove("escolhido");
+    $("nome-pdf").textContent = "Nenhum PDF escolhido";
+    $("folhas-pdf").hidden = true;
+    $("estado-pdf").hidden = true;
+    $("bloco-nome").hidden = true;
+    estado("Pronto");
+    atualizarVista();
+  });
+
+  function mostrarLista() {
+    const ol = $("lista-ordem");
+    ol.replaceChildren();
+    let grupoAnt = 0;
+    for (const e of pdf.etiquetas) {
+      const li = el("li", {}, el("span", { textContent: Logica.semExtensao(e.nome) }),
+        ...(e.pasta ? [el("span", { className: "pasta", textContent: `  · ${e.pasta}` })] : []));
+      if (grupoAnt && e.grupo !== grupoAnt) li.classList.add("grupo");
+      grupoAnt = e.grupo;
+      ol.append(li);
+    }
+    $("lista-titulo").textContent = `${plural(pdf.etiquetas.length, "etiqueta", "etiquetas")} por esta ordem`;
+    $("lista-nota").textContent = (pdf.grupos > 1 ? `${pdf.grupos} grupos, pela ordem em que os largou; ` : "") +
+      "dentro de cada grupo, pelo nome da pasta (como no Explorador: Nome, crescente). " +
+      "Para acrescentar outro grupo, largue mais pastas.";
+    // Ignorados: os PDFs que não são etiquetas (ex.: TEMPLATES_capa.pdf) pelo nome; o resto (JPG…) só contado
+    const ignPdf = pdf.ignorados.filter(n => /\.pdf$/iu.test(n));
+    const outros = pdf.ignorados.length - ignPdf.length;
+    const linhas = [];
+    if (ignPdf.length) {
+      linhas.push(`PDFs ignorados (não são etiquetas): ${ignPdf.length}`, ...ignPdf.slice(0, 15).map(n => `• ${n}`));
+      if (ignPdf.length > 15) linhas.push(`… e mais ${ignPdf.length - 15}`);
+    }
+    if (outros) linhas.push(`${plural(outros, "outro ficheiro ignorado", "outros ficheiros ignorados")} (imagens, etc.)`);
+    $("lista-ignorados").hidden = !linhas.length;
+    $("lista-ignorados").textContent = linhas.join("\n");
+  }
+
+  // Junta as etiquetas antes de separar. Conferência independente: o pdf.js conta as folhas do
+  // PDF combinado, que têm de ser a soma das folhas de cada etiqueta.
+  async function juntar() {
+    const atual = pdf;
+    const n = atual.etiquetas.length;
+    let erro = null;
+    setOcupado(true);
+    barraProgresso.iniciar(`A juntar ${plural(n, "etiqueta", "etiquetas")}…`);
+    estado(`A juntar ${plural(n, "etiqueta", "etiquetas")}…`, "ativo");
+    estadoPdf("A juntar…", "ativo");
+    try {
+      const res = await Logica.juntarEtiquetas(
+        atual.etiquetas.map(e => ({ nome: e.nome, ler: () => e.ficheiro.arrayBuffer() })), { progresso });
+      const soma = res.folhas.reduce((s, k) => s + k, 0);
+      const folhas = await Logica.contarFolhas(res.bytes);
+      if (folhas !== soma) {
+        throw new Error(`O PDF combinado tem ${folhas === null ? "?" : folhas} folhas, mas as etiquetas somam ${soma}. Nada foi junto.`);
+      }
+      atual.dados = res.bytes;
+      atual.folhas = folhas;
+      atual.combinado = new Blob([res.bytes], { type: "application/pdf" });
+    } catch (e) {
+      console.warn(e);
+      erro = e.message || String(e);
+    } finally {
+      setOcupado(false);
+      barraProgresso.concluir(!erro);
+    }
+    if (erro) {
+      estadoPdf(`✗ ${erro}`, "erro");
+      estado("As etiquetas não foram juntas", "erro");
+      await mensagem(`As etiquetas não foram juntas.\n\n${erro}`, "erro");
+      return false;
+    }
+    $("folhas-pdf").textContent = `${plural(atual.folhas, "folha", "folhas")} juntas` +
+      (atual.grupos > 1 ? ` · ${atual.grupos} grupos` : "");
+    $("folhas-pdf").hidden = false;
+    return pdf === atual;
+  }
+
+  // O PDF combinado para descarregar: só existe quando as etiquetas foram juntas pela app
+  function botaoCombinado() {
+    const { nome, combinado: blob } = trabalho;
+    const botao = el("button", { className: "btn-principal azul", type: "button", textContent: "Descarregar PDF combinado" });
+    botao.addEventListener("click", () => descarregar(blob, nome));
+    return [botao, el("span", { className: "ficheiro", textContent: nome })];
+  }
+  function linhaCombinado(mostrar) {
+    const linha = $("linha-combinado");
+    linha.hidden = !mostrar;
+    linha.replaceChildren(...(mostrar ? botaoCombinado() : []));
+  }
 
   // ---------------------------------------------------------------- separação
   function setOcupado(sim) {
@@ -1691,6 +1973,8 @@ function criarProgresso(el, tituloBase = document.title) {
     $("btn-separar").disabled = sim;
     $("btn-separar").textContent = sim ? "A separar…" : "Separar";
     $("btn-pdf").disabled = sim;
+    $("btn-limpar").disabled = sim;
+    $("nome-ficheiros").disabled = sim;
     document.querySelectorAll('input[name="modo"]').forEach(r => { r.disabled = sim; });
     atualizarVista();
   }
@@ -1703,6 +1987,7 @@ function criarProgresso(el, tituloBase = document.title) {
     if (d.fase === "abrir") barraProgresso.fase(`A abrir o PDF · ${tamanhoAtual}`);
     else if (d.fase === "analisar") barraProgresso.atualizar(x, `Folha ${d.atual} de ${d.total}`);
     else if (d.fase === "partes") barraProgresso.atualizar(x, `Parte ${d.atual} de ${d.total} · ${d.nome}`);
+    else if (d.fase === "juntar") barraProgresso.atualizar(x, `Etiqueta ${d.atual} de ${d.total}`);
     else barraProgresso.atualizar(x);
   };
 
@@ -1713,6 +1998,8 @@ function criarProgresso(el, tituloBase = document.title) {
       await mensagem("As bibliotecas de PDF não carregaram. Recarregue a página.", "erro");
       return;
     }
+    // Etiquetas (1.10): juntam-se primeiro; depois segue tudo como com um PDF combinado
+    if (pdf.etiquetas && !pdf.dados && !(await juntar())) return;
 
     if (modo === "blocos") { await separarBlocos(); return; }
 
@@ -1756,6 +2043,7 @@ function criarProgresso(el, tituloBase = document.title) {
         erro = `${falha} Este PDF não passa para a impressão.`;
       } else {
         trabalho = {
+          combinado: atual.combinado || null,
           nome: atual.nome, tipo: res.tipo, composicao: res.composicao, plano: res.plano, folhasPartes, folhasOriginal,
           pdfs: res.pdfs.map(c => ({ nome: c.nome, blob: new Blob([c.bytes], { type: "application/pdf" }) })),
         };
@@ -1787,12 +2075,16 @@ function criarProgresso(el, tituloBase = document.title) {
 
   // ---------------------------------------------------------------- resultado
   function atualizarVista() {
+    // Etiquetas por juntar (1.10): a lista à vista até haver resultado
+    const lista = !!(pdf && pdf.etiquetas) && !trabalho;
     $("vista").hidden = !trabalho;
-    $("vazio").hidden = !!trabalho;
+    $("lista-etiquetas").hidden = !lista;
+    if (lista) mostrarLista();
+    $("vazio").hidden = !!trabalho || lista;
     $("vazio").textContent = ocupado ? "A separar o PDF…"
       : aLer ? "A ler o PDF…"
       : pdf ? "Carregue em Separar para preparar a impressão."
-      : "Escolha o PDF e carregue em Separar.";
+      : "Escolha o PDF (ou largue as etiquetas ou as pastas das encomendas) e carregue em Separar.";
   }
 
   function el(tag, props = {}, ...filhos) {
@@ -1870,6 +2162,9 @@ function criarProgresso(el, tituloBase = document.title) {
           el("span", { className: "nota", textContent: `${plural(parte.total, "folha", "folhas")} · ${paginas} do original` })),
         passo("PDF", valor(botao, el("span", { className: "ficheiro", textContent: ficheiro.nome })),
           "Abrir no Acrobat e imprimir inteiro (Páginas: Tudo)."));
+    } else if (trabalho.combinado) {
+      cartao.append(passo("PDF", valor(...botaoCombinado()),
+        "Descarregar, abrir e imprimir inteiro (Páginas: Tudo), num só trabalho."));
     } else {
       cartao.append(passo("PDF", valor(el("b", { textContent: trabalho.nome })),
         "Abrir no Acrobat e imprimir inteiro (Páginas: Tudo), num só trabalho."));
@@ -1894,6 +2189,8 @@ function criarProgresso(el, tituloBase = document.title) {
     const t = trabalho;
     const plano = t.plano;
     const nPartes = plano.partes.length;
+    // PDF combinado pela app (1.10): com uma só parte é o passo 1; com partes, fica no resumo
+    linhaCombinado(!!t.combinado && nPartes > 1);
 
     // Conferência: total, etiquetas, normais e continuações
     $("stat-total-txt").textContent = "Folhas no total";
@@ -1958,6 +2255,7 @@ function criarProgresso(el, tituloBase = document.title) {
         estadoPdf(`✗ ${plano.total}/${txt(soma)} páginas — não imprimir`, "erro");
       } else {
         trabalho = {
+          combinado: atual.combinado || null,
           modo: "blocos", nome: atual.nome, plano, nAlbuns: res.albuns.length, folhasOriginal, folhasPartes,
           pdfs: res.pdfs.map(c => ({ nome: c.nome, blob: new Blob([c.bytes], { type: "application/pdf" }) })),
         };
@@ -2029,6 +2327,7 @@ function criarProgresso(el, tituloBase = document.title) {
   function mostrarBlocos() {
     const t = trabalho, plano = t.plano, b = plano.blocos;
     const nPartes = plano.partes.length;
+    linhaCombinado(!!t.combinado);
     $("stat-total-txt").textContent = "Páginas no lote";
     $("stat-etiqueta-txt").textContent = "Folhas A4-Etiqueta · frente e verso";
     $("stat-normal-txt").textContent = "Folhas A4-Normal";

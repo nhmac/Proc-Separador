@@ -17,6 +17,13 @@ Desde a **1.6** (2026-10-22) **não há carimbo nem guia** na web: a pedido do u
 
 Desde a **1.9** (2026-11-23) há um **segundo modo, escolhido à mão: Álbuns DBP - Divisão blocos**, para os álbuns DreambooksPRO, que reorganiza o PDF combinado em blocos por cópias (ver "Modo Álbuns DBP - Divisão blocos"). O modo **Original** (o de sempre) não mudou.
 
+Desde a **1.10** (2026-11-28, em teste) a app **junta as etiquetas** ela própria, para deixar de usar o Acrobat/PDFgear no "Combinar" (o PDFgear junta pela ordem em que o Windows passa os ficheiros, que não é a das pastas):
+- largam-se na janela (ou escolhem-se em Escolher PDF…, que aceita vários) as **pastas das encomendas** ou os `*_label.pdf`; só entram os ficheiros que acabam em `_label.pdf` (recursivo nas pastas). O resto (TEMPLATES_capa.pdf, JPG…) é ignorado e listado;
+- **a ordem tem de bater sempre com as pastas** (regra do utilizador): cada largada é um grupo, ordenado pelo caminho como o Explorador (`Nome`, crescente: comparação natural, números pelo valor, subpastas antes de ficheiros; `Logica.ordenarEtiquetas`). Os grupos ficam pela ordem em que foram largados; uma etiqueta repetida (mesmo nome) não entra duas vezes. Antes de separar, a área principal mostra a lista numerada (com a pasta de cada etiqueta) e o botão Limpar;
+- campo **Nome dos ficheiros** (por omissão `Combinado_dd-mm-aaaa`): dá o nome ao PDF combinado e, a partir dele, às partes e ao lote (`<nome>_blocos.pdf`). Mudar o nome depois de separar deita fora o resultado;
+- ao carregar em Separar, `Logica.juntarEtiquetas` junta as páginas tal e qual (pdf-lib, `copyPages`) e o pdf.js confere que o combinado tem a soma das folhas; depois segue igual nos dois modos. O PDF combinado descarrega-se no passo 1 (Normal, uma parte) ou numa linha do resumo (partes ou modo em blocos);
+- largar um PDF combinado continua a funcionar como antes (sem campo do nome nem download do combinado).
+
 Desde a **1.8** (2026-11-19) **o tipo de PDF é detetado sozinho**, folha a folha, e um PDF pode misturar os dois tipos (ver "O domínio" → "Deteção automática"). Da 1.5 à 1.7.4 o operador escolhia primeiro o **tipo de PDF**: **Fotolivros / Álbuns Dreambooks** (a regra de sempre, etiqueta detetada pela imagem) ou **Biscates / Álbuns 00** (folhas DreambooksPro Express, e desde a 1.7.3 também os álbuns DreambooksPRO da pasta "00", em que a etiqueta é a folha com o número de encomenda visível). Ver "O domínio" → "Tipo de PDF".
 
 O **modo antigo (ZIP)**, com o PDF partido em blocos por papel, foi **removido da web na 1.4** (2026-10-01), a pedido do utilizador. Continua a existir na versão Python e pode ser reposto a partir do git (ver "Restaurar o modo antigo").
