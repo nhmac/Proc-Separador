@@ -1505,9 +1505,15 @@ const Logica = (() => {
       sequencia: seq.map(x => (x.k === "src" ? x.i : x.k === "branco" ? "branco" : x.k)), papeis: seq.map(x => x.papel) };
   }
 
-  // ---- juntar etiquetas (1.10): substitui o "Combinar" do Acrobat/PDFgear. Entram só os
-  // *_label.pdf, pela ordem das pastas como o Explorador as mostra (Nome, crescente).
-  const ehEtiqueta = nome => /_label\.pdf$/iu.test(nome || "");
+  // ---- juntar etiquetas (1.10): substitui o "Combinar" do Acrobat/PDFgear. Entram os
+  // *_label.pdf e os PDFs com o nome da encomenda (3490095_2093392.pdf: falha pontual do software
+  // que gera os PDFs, sem etiqueta de envio; a folha sai em A4-Normal e a etiqueta faz-se no PHC,
+  // pedido do utilizador a 2026-12-07), pela ordem das pastas como o Explorador as mostra.
+  const RE_SEM_ETIQUETA = /^\d+_\d+\.pdf$/iu;
+  const ehEtiqueta = nome => /_label\.pdf$/iu.test(nome || "") || RE_SEM_ETIQUETA.test(nome || "");
+  const semEtiquetaDeEnvio = nome => RE_SEM_ETIQUETA.test(nome || "");
+  // O código da encomenda no nome do ficheiro (para não juntar a mesma encomenda duas vezes)
+  const codigoDoFicheiro = nome => (nome || "").replace(/(_processed)?_label\.pdf$/iu, "").replace(/\.pdf$/iu, "").toLowerCase();
   // Comparação "natural" de nomes, como o Explorador: números pelo valor, sem distinguir
   // maiúsculas. A mesma pasta-mãe junta-se; numa pasta, as subpastas vêm antes dos ficheiros.
   const colador = new Intl.Collator("pt", { numeric: true, sensitivity: "base" });
@@ -1549,7 +1555,7 @@ const Logica = (() => {
   }
 
   return {
-    ehEtiqueta, compararCaminhos, ordenarEtiquetas, juntarEtiquetas,
+    ehEtiqueta, semEtiquetaDeEnvio, codigoDoFicheiro, compararCaminhos, ordenarEtiquetas, juntarEtiquetas,
     PAPEL, PERFIL, TIPOS, FAMILIAS, MISTO, nomeTipo, separar, contarFolhas, nomeSeguro, semExtensao,
     // expostas para os testes
     palavras, imagens, numeroNoCabecalho, detectaEtiqueta, analisarPaginas, caixaDe, abrirParaLeitura, descricaoPaginas,
@@ -1779,8 +1785,8 @@ function criarProgresso(el, tituloBase = document.title) {
     escolhidos(fs.map(f => ({ caminho: `/${f.name}`, ficheiro: f })));
   });
 
-  // Um PDF combinado (o de sempre) ou etiquetas para juntar (1.10). Etiquetas = *_label.pdf,
-  // soltas ou dentro das pastas das encomendas; o resto que vier nas pastas é ignorado.
+  // Um PDF combinado (o de sempre) ou etiquetas para juntar (1.10). Etiquetas = *_label.pdf ou
+  // PDFs com o nome da encomenda, soltos ou dentro das pastas; o resto das pastas é ignorado.
   async function escolhidos(itens) {
     if (ocupado || !itens.length) return;
     const etiquetas = itens.filter(it => Logica.ehEtiqueta(it.ficheiro.name));
@@ -1792,14 +1798,15 @@ function criarProgresso(el, tituloBase = document.title) {
         let linhas = pdfs.slice(0, 10).map(it => `• ${it.ficheiro.name}`).join("\n");
         if (pdfs.length > 10) linhas += `\n… e mais ${pdfs.length - 10}`;
         await mensagem("Largue só um PDF combinado de cada vez.\n\nPara juntar encomendas, use as pastas " +
-          `das encomendas ou os ficheiros *_label.pdf.\n\n${linhas}`);
+          `das encomendas ou os PDFs das encomendas.\n\n${linhas}`);
       } else {
-        await mensagem("Não encontrei nenhuma encomenda (ficheiro terminado em _label.pdf) no que largou.");
+        await mensagem("Não encontrei nenhuma encomenda no que largou (ficheiro _label.pdf, ou com o nome " +
+          "da encomenda, como 3490095_2093392.pdf).");
       }
       return;
     }
     if (etiquetas.length < itens.length && soltos.some(it => !Logica.ehEtiqueta(it.ficheiro.name) && /\.pdf$/iu.test(it.ficheiro.name))) {
-      await mensagem("Largou encomendas e outro PDF ao mesmo tempo. Largue só as encomendas (as pastas ou os _label.pdf), " +
+      await mensagem("Largou encomendas e outro PDF ao mesmo tempo. Largue só as encomendas (as pastas ou os PDFs das encomendas), " +
         "ou só um PDF combinado.");
       return;
     }
@@ -1861,6 +1868,18 @@ function criarProgresso(el, tituloBase = document.title) {
       if (vistos.has(nome.toLowerCase())) { repetidas.push(nome); continue; }
       vistos.add(nome.toLowerCase());
       novas.push({ nome, caminho: it.caminho, pasta: pastaDe(it.caminho), ficheiro: it.ficheiro, grupo });
+    }
+    // A mesma encomenda com dois PDFs (o _label.pdf e o do nome da encomenda) sairia a dobrar:
+    // segundo o utilizador nunca acontece; se acontecer, para e não junta nada.
+    const porCodigo = new Map();
+    for (const e of [...antes, ...novas]) {
+      const c = Logica.codigoDoFicheiro(e.nome);
+      if (porCodigo.has(c)) {
+        await mensagem(`A encomenda ${c} tem dois PDFs:\n\n• ${porCodigo.get(c)}\n• ${e.nome}\n\n` +
+          "Nada foi acrescentado à lista. Confirme a pasta dessa encomenda e largue de novo.");
+        return;
+      }
+      porCodigo.set(c, e.nome);
     }
     if (!novas.length) {
       await mensagem(`Estas encomendas já estão na lista:\n\n${repetidas.slice(0, 10).map(n => `• ${n}`).join("\n")}`);
@@ -1943,7 +1962,7 @@ function criarProgresso(el, tituloBase = document.title) {
     const outros = pdf.ignorados.length - ignPdf.length;
     const linhas = [];
     if (ignPdf.length) {
-      linhas.push(`PDFs ignorados (não terminam em _label.pdf): ${ignPdf.length}`, ...ignPdf.slice(0, 15).map(n => `• ${n}`));
+      linhas.push(`PDFs ignorados (não são de encomendas): ${ignPdf.length}`, ...ignPdf.slice(0, 15).map(n => `• ${n}`));
       if (ignPdf.length > 15) linhas.push(`… e mais ${ignPdf.length - 15}`);
     }
     if (outros) linhas.push(`${plural(outros, "outro ficheiro ignorado", "outros ficheiros ignorados")} (imagens, etc.)`);
