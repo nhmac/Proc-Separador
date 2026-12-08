@@ -304,7 +304,7 @@
 
     <div class="rodape">
       <button class="btn-principal" id="btn-separar" type="button">Separar</button>
-      <div class="versao">Versão web 1.10</div>
+      <div class="versao">Versão web 1.10.1</div>
     </div>
   </aside>
 
@@ -1533,15 +1533,31 @@ const Logica = (() => {
   // etiquetas: [{nome, ler: () => Promise<ArrayBuffer|Uint8Array>}], pela ordem final. Junta as
   // páginas de cada uma, tal e qual e pela ordem de cada ficheiro. Devolve {bytes, folhas: [n por
   // etiqueta]}. Uma etiqueta ilegível ou sem páginas para tudo: nada é entregue.
-  async function juntarEtiquetas(etiquetas, { progresso = () => {} } = {}) {
+  // Desde a 1.10.1 pede os ficheiros LEITURAS_EM_PARALELO de cada vez (numa pasta da rede, a espera
+  // de cada pedido sobrepõe-se à dos outros), mas junta-os sempre pela ordem da lista.
+  const LEITURAS_EM_PARALELO = 8;
+  async function juntarEtiquetas(etiquetas, { progresso = () => {}, emParalelo = LEITURAS_EM_PARALELO } = {}) {
     if (!etiquetas.length) throw new Error("Não há encomendas para juntar.");
     const saida = await PDFLib.PDFDocument.create({ updateMetadata: false });
     const folhas = [];
+    const pedidos = new Map();
+    let proximo = 0;
+    const pedirAte = limite => {
+      for (; proximo < Math.min(limite, etiquetas.length); proximo++) {
+        const et = etiquetas[proximo];
+        const pedido = Promise.resolve().then(() => et.ler());
+        pedido.catch(() => {});   // o erro é tratado quando chegar a vez deste ficheiro
+        pedidos.set(proximo, pedido);
+      }
+    };
     for (const [k, et] of etiquetas.entries()) {
+      pedirAte(k + Math.max(1, emParalelo));
       progresso(k / etiquetas.length, { fase: "juntar", atual: k + 1, total: etiquetas.length, nome: et.nome });
       let doc;
       try {
-        doc = await PDFLib.PDFDocument.load(await et.ler(), { updateMetadata: false });
+        const bytes = await pedidos.get(k);
+        pedidos.delete(k);
+        doc = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false });
       } catch (e) {
         throw new Error(`Não consegui ler o ficheiro ${et.nome} (${e.message || e}). Nada foi junto.`);
       }
