@@ -1816,35 +1816,63 @@ function criarProgresso(el, tituloBase = document.title) {
   // Arrastar para a janela: um PDF combinado, ou etiquetas / pastas das encomendas (1.10)
   const lerEntradas = leitor => new Promise((ok, falha) => leitor.readEntries(ok, falha));
   const ficheiroDe = entrada => new Promise((ok, falha) => entrada.file(ok, falha));
-  async function recolher(entrada, lista) {
+  // cont: {pastas, encomendas, avisar()} para a barra de progresso enquanto se leem as pastas.
+  // Dentro das pastas, os ficheiros que não são de encomendas (JPG, complete.pdf…) ficam só com o
+  // nome: a app nunca os abre, e pedir cada ficheiro ao sistema (numa pasta da rede) é o que demora.
+  async function recolher(entrada, lista, cont) {
     if (entrada.isFile) {
-      lista.push({ caminho: entrada.fullPath || `/${entrada.name}`, ficheiro: await ficheiroDe(entrada) });
+      const caminho = entrada.fullPath || `/${entrada.name}`;
+      const solto = caminho.split("/").filter(Boolean).length === 1;
+      const encomenda = Logica.ehEtiqueta(entrada.name);
+      if (solto || encomenda) lista.push({ caminho, ficheiro: await ficheiroDe(entrada) });
+      else lista.push({ caminho, ficheiro: { name: entrada.name } });
+      if (encomenda && cont) { cont.encomendas++; cont.avisar(); }
     } else if (entrada.isDirectory) {
+      if (cont) { cont.pastas++; cont.avisar(); }
       const leitor = entrada.createReader();
       for (let lote = await lerEntradas(leitor); lote.length; lote = await lerEntradas(leitor)) {
-        for (const e of lote) await recolher(e, lista);
+        for (const e of lote) await recolher(e, lista, cont);
       }
     }
   }
   let arrastos = 0;
-  addEventListener("dragenter", e => { if (ocupado) return; e.preventDefault(); arrastos++; $("largar").hidden = false; });
+  let aRecolher = false;  // a ler as pastas largadas (1.10): outra largada espera
+  addEventListener("dragenter", e => { if (ocupado || aRecolher) return; e.preventDefault(); arrastos++; $("largar").hidden = false; });
   addEventListener("dragleave", () => { if (--arrastos <= 0) { arrastos = 0; $("largar").hidden = true; } });
   addEventListener("dragover", e => e.preventDefault());
   addEventListener("drop", async e => {
     e.preventDefault();
     arrastos = 0;
     $("largar").hidden = true;
-    if (ocupado) return;
+    if (ocupado || aRecolher) return;
     // As entradas só valem durante o evento: tiram-se já, antes de qualquer await
     const entradas = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
     const ficheiros = [...e.dataTransfer.files];
     const itens = [];
+    // Barra de progresso enquanto se leem as pastas (1.10, pedido do utilizador: com muitas pastas,
+    // sobretudo na rede, demora)
+    const comPastas = entradas.some(en => en.isDirectory);
+    const cont = {
+      pastas: 0, encomendas: 0,
+      avisar() {
+        barraProgresso.fase(`A ler as pastas · ${plural(this.encomendas, "encomenda encontrada", "encomendas encontradas")}`);
+      },
+    };
+    aRecolher = true;
     try {
-      if (entradas.length) for (const en of entradas) await recolher(en, itens);
+      if (comPastas) { barraProgresso.iniciar("A ler as pastas…"); estado("A ler as pastas…", "ativo"); }
+      if (entradas.length) for (const en of entradas) await recolher(en, itens, comPastas ? cont : null);
       else for (const f of ficheiros) itens.push({ caminho: `/${f.name}`, ficheiro: f });
     } catch (erro) {
+      if (comPastas) { barraProgresso.concluir(false, "Não consegui ler as pastas"); estado("Pronto"); }
       await mensagem(`Não consegui ler o que largou.\n\n${erro.message || erro}`, "erro");
       return;
+    } finally {
+      aRecolher = false;
+    }
+    if (comPastas) {
+      barraProgresso.concluir(true, `Pastas lidas · ${plural(cont.encomendas, "encomenda", "encomendas")}`);
+      estado("Pronto");
     }
     escolhidos(itens);
   });
