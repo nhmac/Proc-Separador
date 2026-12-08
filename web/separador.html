@@ -280,7 +280,7 @@
     <div class="modos" role="radiogroup" aria-labelledby="rotulo-modos">
       <label class="modo"><input type="radio" name="modo" value="original" checked><span>Normal<span class="desc">Imprime o PDF pela ordem em que está. Serve para todos os PDFs DBP, DBC e FTX.</span></span></label>
       <label class="modo"><input type="radio" name="modo" value="blocos"><span><span data-nome-modo-blocos>Álbuns DBP - Divisão blocos</span><span class="desc">Só para álbuns DBP. Separa o lote em blocos: com cópia, sem cópia e índices.</span></span></label>
-      <label class="modo"><input type="radio" name="modo" value="combinar"><span>Só combinar<span class="desc">Junta as encomendas pela ordem das pastas e devolve o PDF combinado, com o tempo que demorou. Não separa.</span></span></label>
+      <label class="modo"><input type="radio" name="modo" value="combinar"><span>Só combinar - Nuno</span></label>
     </div>
     <div class="secao">PDF</div>
     <button class="btn" id="btn-pdf" type="button">Escolher PDF…</button>
@@ -1679,7 +1679,7 @@ function criarProgresso(el, tituloBase = document.title) {
   // Modo de operação (1.9): "original" (o de sempre, pela ordem do PDF) ou "blocos" (Álbuns DBP -
   // Divisão blocos). Escolhido à mão; o modo em blocos nunca é escolhido sozinho.
   let modo = "original";
-  const nomeModo = m => (m === "blocos" ? Logica.NOME_MODO_BLOCOS : m === "combinar" ? "Só combinar" : "Normal");
+  const nomeModo = m => (m === "blocos" ? Logica.NOME_MODO_BLOCOS : m === "combinar" ? "Só combinar - Nuno" : "Normal");
   document.querySelectorAll("[data-nome-modo-blocos]").forEach(e => { e.textContent = Logica.NOME_MODO_BLOCOS; });
   document.querySelectorAll('input[name="modo"]').forEach(r => r.addEventListener("change", () => {
     if (!r.checked || ocupado) return;
@@ -2042,7 +2042,7 @@ function criarProgresso(el, tituloBase = document.title) {
   // mostra quanto demorou e devolve o PDF combinado. Não separa nada.
   async function soCombinar() {
     if (!pdf.etiquetas) {
-      await mensagem("O modo Só combinar junta encomendas: largue as pastas das encomendas " +
+      await mensagem("O modo Só combinar - Nuno junta encomendas: largue as pastas das encomendas " +
         "(ou os ficheiros _label.pdf) em vez de um PDF já combinado.", "info");
       return;
     }
