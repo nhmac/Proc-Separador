@@ -1364,16 +1364,17 @@ const Logica = (() => {
       ops = [];
       folhas.push(ops);
       const primeira = folhas.length === 1, h = primeira ? 150 : 70;
-      rect(0, altura - h, largura, h, b.cor);
+      // Sem fundo de cor, para poupar tinta (pedido do utilizador): texto a preto e um filete por baixo
+      rect(M, altura - h + 10, larguraUtil, 1.5, preto);
       // A aba: bloco 1 em cima, 2 a meio, 3 em baixo (abaixo da faixa)
       const topoAba = altura - 190 - (b.n - 1) * 170;
       rect(largura - ABA, topoAba - 150, ABA, 150, b.cor);
       texto(String(b.n), largura - ABA / 2 - 7, topoAba - 86, 24, true, branco);
       if (primeira) {
-        texto(String(b.n), M - 4, altura - 128, 120, true, branco);
+        texto(String(b.n), M - 4, altura - 128, 120, true, preto);
         const x = M + fontes.negrito.widthOfTextAtSize(String(b.n), 120) + 18;
-        texto("BLOCO", x, altura - 62, 20, true, branco);
-        texto(b.estado, x, altura - 104, 38, true, branco);
+        texto("BLOCO", x, altura - 62, 20, true, preto);
+        texto(b.estado, x, altura - 104, 38, true, preto);
         y = altura - h - 50;
         texto(b.total, M, y, 30, true, preto);
         y -= 24;
@@ -1384,7 +1385,7 @@ const Logica = (() => {
         b.instrucoes.forEach((l, k) => texto(l, M + 18, y - 22 - 18 * k, 13, k === 0, preto));
         y -= hCaixa + 28;
       } else {
-        texto(`BLOCO ${b.n} · ${b.estado} (continuação)`, M, altura - 44, 18, true, branco);
+        texto(`BLOCO ${b.n} · ${b.estado} (continuação)`, M, altura - 44, 18, true, preto);
         y = altura - h - 34;
       }
     };
@@ -1404,12 +1405,12 @@ const Logica = (() => {
           const das = naFolha.slice(c * porCol, (c + 1) * porCol);
           if (!das.length) break;
           const x0 = M + c * (wTab + GAP);
-          rect(x0, y - 4, wTab, 16, b.cor);
+          rect(x0, y - 5, wTab, 1, preto);
           let x = x0;
           b.colunas.forEach((col, j) => {
             const w = ws[j], t = cortar(col.t, 8.5, true, w - 8);
             const xt = col.dir ? x + w - 5 - fontes.negrito.widthOfTextAtSize(t, 8.5) : x + 5;
-            texto(t, xt, y + 1, 8.5, true, branco);
+            texto(t, xt, y + 1, 8.5, true, preto);
             x += w;
           });
           das.forEach((linha, r) => {
