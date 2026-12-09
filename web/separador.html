@@ -303,7 +303,7 @@
 
     <div class="rodape">
       <button class="btn-principal" id="btn-separar" type="button">PROCESSAR</button>
-      <div class="versao">Versão web 1.12</div>
+      <div class="versao">Versão web 1.12.1</div>
     </div>
   </aside>
 
@@ -1048,10 +1048,9 @@ const Logica = (() => {
   // como folhas de inserção. As páginas do original nunca são alteradas.
   const NOME_MODO_BLOCOS = "Álbuns DBP - Divisão blocos";
   // Capas que não levam cópia do Atelier (o RULES.md do sistema de cópias, confirmado a 2026-11-19).
-  // Na 1.12 (utilizador, 2026-12-09): o Gold Book saiu (leva cópia) e entrou o Heritage Colorfull
-  // ("Colorfull" com dois l, como vem nas folhas).
-  const CAPAS_SEM_COPIA = ["basic", "koylab", "minibook 20x20", "christmas photo album",
-    "heritage golden christmas album", "heritage colorfull christmas album"];
+  // Na 1.12 (utilizador, 2026-12-09) o Gold Book saiu (leva cópia), e na 1.12.1 saíram os Heritage
+  // (Golden e Colorfull): levam cópia por causa do bordado ("Template Natal Bordado").
+  const CAPAS_SEM_COPIA = ["basic", "koylab", "minibook 20x20", "christmas photo album"];
   const RE_CODIGO_ITEM = /^\d{7}$/u;
   const FOLGA_COLUNA = 12; // pt: acima disto, a palavra seguinte já é de outra coluna da tabela
   const RE_RODAPE_VERSAO = /DreambooksPro\s+Express\s+v\d/iu; // o rodapé "DreambooksPro Express v2.0"
