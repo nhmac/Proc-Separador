@@ -1364,8 +1364,8 @@ const Logica = (() => {
       ops = [];
       folhas.push(ops);
       const primeira = folhas.length === 1, h = primeira ? 150 : 70;
-      // Sem fundo de cor, para poupar tinta (pedido do utilizador): texto a preto e um filete por baixo
-      rect(M, altura - h + 10, larguraUtil, 1.5, preto);
+      // Sem fundo de cor, para poupar tinta (pedido do utilizador): texto a preto e um filete da cor do bloco por baixo
+      rect(M, altura - h + 10, larguraUtil, 2, b.cor);
       // A aba: bloco 1 em cima, 2 a meio, 3 em baixo (abaixo da faixa)
       const topoAba = altura - 190 - (b.n - 1) * 170;
       rect(largura - ABA, topoAba - 150, ABA, 150, b.cor);
