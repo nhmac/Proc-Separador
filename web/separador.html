@@ -206,7 +206,6 @@
     background: var(--sub); border: 1px solid var(--borda); color: var(--texto); font: 13.5px var(--mono);
   }
   .campo-nome:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-  .nota-nome { margin-top: 6px; font-size: 12.5px; color: var(--texto-sec); overflow-wrap: anywhere; }
   .lista-etiquetas { padding: 14px 20px; display: grid; gap: 8px; }
   .lista-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .lista-topo b { font: 600 16px/1.3 var(--display); }
@@ -296,7 +295,6 @@
     <div id="bloco-nome" hidden>
       <label class="secao" for="nome-ficheiros">Nome dos ficheiros</label>
       <input class="campo-nome" id="nome-ficheiros" type="text" spellcheck="false" autocomplete="off" maxlength="60">
-      <div class="nota-nome" id="nota-nome"></div>
     </div>
 
     <div class="privado">
@@ -1708,7 +1706,7 @@ function criarProgresso(el, tituloBase = document.title) {
     if (trabalho) {
       trabalho = null;
       atualizarVista();
-      estadoPdf("Por separar");
+      if (pdf && pdf.etiquetas) $("estado-pdf").hidden = true; else estadoPdf("Por separar");
       estado(`Modo mudado para ${nomeModo(modo)} · carregue em Separar de novo`);
     }
   }));
@@ -1944,12 +1942,12 @@ function criarProgresso(el, tituloBase = document.title) {
     };
     $("btn-separar").disabled = false;
     $("chip").classList.add("escolhido");
-    $("nome-pdf").textContent = `${plural(pdf.etiquetas.length, "encomenda", "encomendas")} para juntar`;
+    // Só o total de encomendas, sem estado por baixo enquanto não se separa (1.11, pedido do utilizador)
+    $("nome-pdf").textContent = plural(pdf.etiquetas.length, "encomenda", "encomendas");
     $("folhas-pdf").textContent = pdf.grupos > 1 ? `${pdf.grupos} grupos, pela ordem em que os largou` : "";
     $("folhas-pdf").hidden = pdf.grupos < 2;
     $("bloco-nome").hidden = false;
-    notaNome();
-    estadoPdf("Por juntar e separar");
+    $("estado-pdf").hidden = true;
     estado("Pronto");
     atualizarVista();
     if (repetidas.length) {
@@ -1958,20 +1956,14 @@ function criarProgresso(el, tituloBase = document.title) {
     }
   }
 
-  function notaNome() {
-    if (!pdf || !pdf.etiquetas) return;
-    $("nota-nome").textContent = `PDF combinado: ${pdf.nome}`;
-  }
-
   // Mudar o nome depois de separar deita fora o resultado: os ficheiros gerados tinham o nome antigo
   $("nome-ficheiros").addEventListener("input", () => {
     if (!pdf || !pdf.etiquetas || ocupado) return;
     pdf.nome = nomeEscolhido();
-    notaNome();
     if (trabalho) {
       trabalho = null;
       atualizarVista();
-      estadoPdf("Por separar");
+      $("estado-pdf").hidden = true;
       estado("Nome mudado · carregue em Separar de novo");
     }
   });
