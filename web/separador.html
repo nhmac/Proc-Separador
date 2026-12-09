@@ -1432,7 +1432,7 @@ const Logica = (() => {
     }
     folhas.forEach((o, k) => {
       const r = `${b.rodape}${folhas.length > 1 ? ` · folha ${k + 1} de ${folhas.length}` : ""}`;
-      o.push({ t: r, x: M, y: 26, size: 8, cor: cinza });
+      o.push({ t: r, x: M, y: 26, size: 8, negrito: true, cor: preto });
     });
     return folhas;
   }
@@ -1506,13 +1506,13 @@ const Logica = (() => {
 
     const b1n = albuns.filter(a => a.bloco === 1), b2n = albuns.filter(a => a.bloco === 2);
     // Os separadores não dependem da numeração: compõem-se uma vez
-    const rodape = `Lote DBP · ${hoje} · ${semExtensao(nomePdf)}`;
+    const rodape = `ÁLBUNS DREAMBOOKSPRO ${hoje}`;
     const albunsTxt = n => `${n} ${n === 1 ? "álbum" : "álbuns"}`;
-    const sep1 = comporSeparador(fontesMedida, L, A, { n: 1, estado: "COM CÓPIA", cor: CORES_BLOCO[1], rodape,
+    const sep1 = comporSeparador(fontesMedida, L, A, { n: 1, estado: "COM CÓPIAS", cor: CORES_BLOCO[1], rodape,
       total: albunsTxt(b1n.length),
-      instrucoes: ["Copiar: 1 face para 1 face", "1 cópia Atelier por álbum", "+ cópias de departamento, como hoje"],
+      instrucoes: ["Copiar: 1 face para 1 face", "Cópias Atelier + outros departamentos se aplicável"],
       colunas: [], linhas: [] });
-    const sep2 = comporSeparador(fontesMedida, L, A, { n: 2, estado: "SEM CÓPIA", cor: CORES_BLOCO[2], rodape,
+    const sep2 = comporSeparador(fontesMedida, L, A, { n: 2, estado: "SEM CÓPIAS", cor: CORES_BLOCO[2], rodape,
       total: albunsTxt(b2n.length), instrucoes: ["Não copiar", "Capas sem cópia (Basic, KoyLab, Mini Books…)"],
       colunas: [{ t: "Nº", w: 26, dir: true }, { t: "Álbum", w: 112 }, { t: "Capa", w: 110 }],
       linhas: b2n.map((a, k) => [String(k + 1), a.id, a.modelo || (a.miniBooks ? "Mini Books" : "")]),
