@@ -303,7 +303,7 @@
 
     <div class="rodape">
       <button class="btn-principal" id="btn-separar" type="button">Separar</button>
-      <div class="versao">Versão web 1.11</div>
+      <div class="versao">Versão web 1.11.1</div>
     </div>
   </aside>
 
@@ -1876,6 +1876,9 @@ function criarProgresso(el, tituloBase = document.title) {
       },
     };
     aRecolher = true;
+    // O Separar fica desativado enquanto se leem as pastas (1.11.1, pedido do utilizador): senão
+    // juntava só a lista que já estava, sem as encomendas que ainda estão a ser lidas
+    $("btn-separar").disabled = true;
     try {
       if (comPastas) { barraProgresso.iniciar("A ler as pastas…"); estado("A ler as pastas…", "ativo"); }
       if (entradas.length) for (const en of entradas) await recolher(en, itens, comPastas ? cont : null);
@@ -1886,6 +1889,7 @@ function criarProgresso(el, tituloBase = document.title) {
       return;
     } finally {
       aRecolher = false;
+      $("btn-separar").disabled = ocupado || aLer;
     }
     if (comPastas) {
       barraProgresso.concluir(true, `Pastas lidas · ${plural(cont.encomendas, "encomenda", "encomendas")}`);
@@ -2133,7 +2137,7 @@ function criarProgresso(el, tituloBase = document.title) {
   };
 
   $("btn-separar").addEventListener("click", async () => {
-    if (ocupado || aLer) return;
+    if (ocupado || aLer || aRecolher) return;
     if (!pdf) { await mensagem("Escolha primeiro o PDF.", "info"); return; }
     if (!window.pdfjsLib || !window.PDFLib) {
       await mensagem("As bibliotecas de PDF não carregaram. Recarregue a página.", "erro");
