@@ -303,7 +303,7 @@
 
     <div class="rodape">
       <button class="btn-principal" id="btn-separar" type="button">PROCESSAR</button>
-      <div class="versao">Versão web 1.13</div>
+      <div class="versao">Versão web 1.14</div>
     </div>
   </aside>
 
@@ -1438,6 +1438,99 @@ const Logica = (() => {
     return folhas;
   }
 
+  // Folha de rosto do lote (1.14, a pedido do utilizador: mais simples). Cabeçalho "LOTE DBP" com a
+  // data, o total, os três blocos lado a lado (número grande, com um traço da cor do bloco), a linha
+  // do Inserir numa caixa e as observações numa tabela (página, álbum, texto). Passa a várias
+  // folhas se for preciso: as seguintes repetem o cabeçalho em pequeno e o da tabela.
+  // r = {data, total, conferencia: {texto, ok}, blocos: [{n, valor, rotulo}], insercao: {titulo, linhas},
+  //      observacoes: [{pag, id, texto}], rodape}
+  function comporRosto(fontes, largura, altura, r) {
+    const M = 40, BASE = 52, larguraUtil = largura - 2 * M;
+    const cinza = [0.4, 0.4, 0.4], preto = [0.1, 0.1, 0.1], claro = [0.85, 0.85, 0.85], vermelho = CORES_BLOCO[2];
+    const folhas = [];
+    let ops, y;
+    const texto = (t, x, yy, size, negrito, cor = preto) => ops.push({ t, x, y: yy, size, negrito, cor });
+    const rect = (x, yy, w, h, cor) => ops.push({ rect: [x, yy, w, h], cor });
+    const largura_ = (t, size, negrito) => (negrito ? fontes.negrito : fontes.normal).widthOfTextAtSize(seguroWinAnsi(t), size);
+    const nova = () => {
+      ops = [];
+      folhas.push(ops);
+      if (folhas.length === 1) {
+        texto("LOTE DBP", M, altura - 72, 34, true);
+        texto(r.data, M + larguraUtil - largura_(r.data, 20, true), altura - 72, 20, true);
+        rect(M, altura - 86, larguraUtil, 2, preto);
+        y = altura - 86;
+      } else {
+        texto(`LOTE DBP · ${r.data} (continuação)`, M, altura - 50, 16, true);
+        rect(M, altura - 62, larguraUtil, 1.5, preto);
+        y = altura - 62 - 22;
+      }
+    };
+    const cabe = h => { if (y - h < BASE) { nova(); return false; } return true; };
+    nova();
+    // Total e conferência
+    y -= 34;
+    texto(r.total, M, y, 20, true);
+    const conf = r.conferencia;
+    texto(conf.texto, M + larguraUtil - largura_(conf.texto, 11, true), y + 2, 11, true, conf.ok ? cinza : vermelho);
+    // Os três blocos lado a lado
+    y -= 22;
+    const GAP = 14, wCartao = (larguraUtil - 2 * GAP) / 3;
+    r.blocos.forEach((b, k) => {
+      const x = M + k * (wCartao + GAP);
+      rect(x, y - 3, wCartao, 3, CORES_BLOCO[b.n]);
+      texto(`BLOCO ${b.n}`, x, y - 18, 9, true, cinza);
+      texto(b.valor, x, y - 50, 30, true);
+      partirTexto(fontes.normal, 10, b.rotulo, wCartao).slice(0, 2).forEach((l, j) => texto(l, x, y - 66 - 12 * j, 10, false));
+    });
+    y -= 100;
+    // Inserção
+    texto(r.insercao.titulo, M, y, 9, true, cinza);
+    y -= 8;
+    const linhasIns = r.insercao.linhas.flatMap(l => partirTexto(fontes.negrito, 11, l, larguraUtil - 20, ","));
+    const hIns = 16 * Math.max(1, linhasIns.length) + 10;
+    rect(M, y - hIns, larguraUtil, hIns, [0.95, 0.95, 0.95]);
+    (linhasIns.length ? linhasIns : ["Nenhuma"]).forEach((l, j) => texto(l, M + 10, y - 18 - 16 * j, 11, true));
+    y -= hIns + 26;
+    // Observações
+    const obs = r.observacoes;
+    texto(`OBSERVAÇÕES (${obs.length})`, M, y, 9, true, cinza);
+    y -= 6;
+    if (!obs.length) {
+      texto("Nenhuma observação neste lote.", M, y - 14, 10, false, cinza);
+    } else {
+      const wPag = 56, wId = 108, wTxt = larguraUtil - wPag - wId, xId = M + wPag, xTxt = xId + wId;
+      const cabecalho = () => {
+        y -= 14;
+        texto("Pág.", M + wPag - 10 - largura_("Pág.", 8.5, true), y, 8.5, true, cinza);
+        texto("Álbum", xId, y, 8.5, true, cinza);
+        texto("Observação", xTxt, y, 8.5, true, cinza);
+        y -= 5;
+        rect(M, y, larguraUtil, 1, preto);
+      };
+      cabecalho();
+      for (const o of obs) {
+        const linhas = partirTexto(fontes.normal, 9.5, o.texto, wTxt);
+        if (!cabe(14 + 12 * Math.min(linhas.length, 3) + 6)) cabecalho();
+        y -= 14;
+        texto(o.pag, M + wPag - 10 - largura_(o.pag, 10, true), y, 10, true);
+        texto(o.id, xId, y, 10, true);
+        linhas.forEach((l, j) => {
+          if (j && !cabe(12)) { cabecalho(); y -= 14; texto(o.id, xId, y, 10, true); y += 12; }
+          if (j) y -= 12;
+          texto(l, xTxt, y, 9.5, false);
+        });
+        y -= 7;
+        rect(M, y, larguraUtil, 0.5, claro);
+      }
+    }
+    folhas.forEach((o, k) => {
+      o.push({ t: `${r.rodape}${folhas.length > 1 ? ` · folha ${k + 1} de ${folhas.length}` : ""}`,
+        x: M, y: 26, size: 8, negrito: true, cor: preto });
+    });
+    return folhas;
+  }
+
   function desenharInfo(doc, fontes, largura, altura, ops) {
     const pg = doc.addPage([largura, altura]);
     const cor = c => PDFLib.rgb(...(c || [0, 0, 0]));
@@ -1552,25 +1645,28 @@ const Logica = (() => {
         const parte = partes.find(x => pos + 1 >= x.de && pos + 1 <= x.ate);
         return { parte: parte.n, pagina: pos + 2 - parte.de, lote: pos + 1 };
       };
-      const ondeTxt = l => (partes.length > 1 ? `parte ${l.parte}, pág. ${l.pagina}` : `pág. ${l.lote}`);
+      const ondeTxt = l => (partes.length > 1 ? `${l.pagina} (P${l.parte})` : String(l.lote));
       const contagem = { 3: 0, 1: 0 };
       for (const x of est.seq) contagem[x.papel]++;
       const obs = albuns.filter(a => a.observacoes);
-      rosto = comporInfo(fontesMedida, L, A, `LOTE DBP · ${hoje}`, [
-        `${albuns.length} álbuns · ${est.seq.length} páginas (${info.length} do original + ${est.seq.length - info.length})`,
-        `Bloco 1 · com cópia: ${est.b1.length} álbuns`,
-        `Bloco 2 · sem cópia: ${est.b2.length} álbuns`,
-        `Bloco 3 · índices: ${est.nIndices} folhas (${porAlbum.size} álbuns)`,
-        `Folhas de etiqueta: ${contagem[3] / 2} · normais: ${contagem[1]}`,
-        `Conferência: ${est.b1.length} + ${est.b2.length} = ${est.b1.length + est.b2.length} ` +
-          (est.b1.length + est.b2.length === albuns.length ? "OK" : "ERRO"),
-      ], [
-        { titulo: `INSERÇÃO · A4-Normal · Somente na frente${partes.length > 1 ? ` (${partes.length} partes)` : ""}`,
-          texto: partes.flatMap(p => p.linhas.map(l => (partes.length > 1 ? `Parte ${p.n}: ${l}` : l))) },
-        { titulo: `OBSERVAÇÕES (${obs.length})`,
-          blocos: obs.map(a => ({ cabeca: `${a.id} · ${ondeTxt(local(est.onde.get(a.id).etiqueta))}`,
-            texto: a.obsTexto || "(sem texto)" })) },
-      ]);
+      const somaOk = est.b1.length + est.b2.length === albuns.length;
+      rosto = comporRosto(fontesMedida, L, A, {
+        data: hoje, rodape,
+        total: `${albunsTxt(albuns.length)} · ${est.seq.length} páginas`,
+        conferencia: { ok: somaOk, texto: `Conferência: ${est.b1.length} + ${est.b2.length} = ${est.b1.length + est.b2.length} ` +
+          (somaOk ? "OK" : `ERRO (${albuns.length} álbuns)`) },
+        blocos: [
+          { n: 1, valor: String(est.b1.length), rotulo: `${est.b1.length === 1 ? "álbum" : "álbuns"} com cópias` },
+          { n: 2, valor: String(est.b2.length), rotulo: `${est.b2.length === 1 ? "álbum" : "álbuns"} sem cópias` },
+          { n: 3, valor: String(est.nIndices), rotulo: `${est.nIndices === 1 ? "folha" : "folhas"} de índice (${albunsTxt(porAlbum.size)})` },
+        ],
+        insercao: { titulo: `INSERÇÃO · ${contagem[1]} ${contagem[1] === 1 ? "folha" : "folhas"} A4-Normal · Somente na frente` +
+            (partes.length > 1 ? ` · ${partes.length} partes` : ""),
+          linhas: partes.flatMap(p => p.linhas.map(l => (partes.length > 1 ? `Parte ${p.n}: ${l}` : l))) },
+        // Pela ordem das páginas do lote, para seguirem a pilha
+        observacoes: obs.map(a => ({ pos: est.onde.get(a.id).etiqueta, id: a.id, texto: a.obsTexto || "(sem texto)" }))
+          .sort((x, z) => x.pos - z.pos).map(o => ({ ...o, pag: ondeTxt(local(o.pos)) })),
+      });
       if (rosto.length === nRosto) break;
       if (volta >= 4) throw new Error("A folha de rosto não estabilizou; nada foi escrito.");
       nRosto = rosto.length;
@@ -1714,7 +1810,7 @@ const Logica = (() => {
     verificarFormato, classificarAuto, composicao, intervalos, dividirLinhas, partirTrabalho, planoImpressao, pdfsPartes,
     LIMITE_CARACTERES, LIMITE_INSERCOES,
     // modo Álbuns DBP - Divisão blocos (1.9)
-    NOME_MODO_BLOCOS, separarBlocos, lerPaginaBlocos, blocoDoAlbum, formatoDoAlbum, albunsDoPdf, sequenciaBlocos, partirLote, comporInfo, comporSeparador,
+    NOME_MODO_BLOCOS, separarBlocos, lerPaginaBlocos, blocoDoAlbum, formatoDoAlbum, albunsDoPdf, sequenciaBlocos, partirLote, comporInfo, comporSeparador, comporRosto,
   };
 })();
 </script>
