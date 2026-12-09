@@ -83,7 +83,7 @@
   .btn-principal.azul { background: var(--accent); }
   .btn-principal.azul:hover:not(:disabled) { background: var(--accent-hover); }
   .btn-principal.azul:disabled { background: var(--card); color: var(--texto-sec); }
-  /* Modo de operação, escolhido à mão (1.9; desde a 1.11: Só combinar, Combinar + inserção, Álbuns DBP - Divisão blocos) */
+  /* Modo de operação, escolhido à mão (1.9; desde a 1.11: Só combinar, Combinar + Inserção, Álbuns DBP - Divisão blocos) */
   .modos { display: grid; gap: 8px; }
   .modo {
     display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; cursor: pointer;
@@ -281,7 +281,7 @@
     <div class="secao" id="rotulo-modos">Modo</div>
     <div class="modos" role="radiogroup" aria-labelledby="rotulo-modos">
       <label class="modo"><input type="radio" name="modo" value="combinar"><span>Só combinar<span class="desc">Junta os PDFs pela ordem das pastas.</span></span></label>
-      <label class="modo"><input type="radio" name="modo" value="original" checked><span>Combinar + inserção<span class="desc">Junta e separa o lote com folhas de inserção. Funciona para tudo DBP, Dreambooks e Fotoprix.</span></span></label>
+      <label class="modo"><input type="radio" name="modo" value="original" checked><span>Combinar + Inserção<span class="desc">Junta e separa o lote com folhas de inserção. Funciona para tudo DBP, Dreambooks e Fotoprix.</span></span></label>
       <label class="modo"><input type="radio" name="modo" value="blocos"><span><span data-nome-modo-blocos>Álbuns DBP - Divisão blocos</span><span class="desc">Só para álbuns DBP. Separa o lote em blocos: com cópia, sem cópia e indexs.</span></span></label>
     </div>
     <div class="secao">PDF</div>
@@ -351,7 +351,7 @@
         </div>
         <div id="linha-tipos"></div>
         <div id="linha-conferencia"></div>
-        <!-- Tempo que a separação demorou (1.11), nos modos Combinar + inserção e Álbuns DBP -->
+        <!-- Tempo que a separação demorou (1.11), nos modos Combinar + Inserção e Álbuns DBP -->
         <div id="linha-tempo"></div>
         <!-- Só com etiquetas juntas pela app (1.10) -->
         <div class="linha-combinado" id="linha-combinado" hidden></div>
@@ -1357,7 +1357,7 @@ const Logica = (() => {
       verificarFormato(info, rotacoes, efetivo);
       if (efetivo !== "express") {
         throw new Error(`O modo ${NOME_MODO_BLOCOS} é só para os álbuns DreambooksPRO (folhas DreambooksPro Express), ` +
-          `e este PDF tem folhas ${FAMILIAS.album}; nada foi escrito.\n\nPara outros PDFs, use o modo Combinar + inserção.`);
+          `e este PDF tem folhas ${FAMILIAS.album}; nada foi escrito.\n\nPara outros PDFs, use o modo Combinar + Inserção.`);
       }
       albuns = albunsDoPdf(info, paginas);
     } finally {
@@ -1699,7 +1699,7 @@ function criarProgresso(el, tituloBase = document.title) {
   // Modo de operação (1.9): "original" (o de sempre, pela ordem do PDF) ou "blocos" (Álbuns DBP -
   // Divisão blocos). Escolhido à mão; o modo em blocos nunca é escolhido sozinho.
   let modo = "original";
-  const nomeModo = m => (m === "blocos" ? Logica.NOME_MODO_BLOCOS : m === "combinar" ? "Só combinar" : "Combinar + inserção");
+  const nomeModo = m => (m === "blocos" ? Logica.NOME_MODO_BLOCOS : m === "combinar" ? "Só combinar" : "Combinar + Inserção");
   document.querySelectorAll("[data-nome-modo-blocos]").forEach(e => { e.textContent = Logica.NOME_MODO_BLOCOS; });
   document.querySelectorAll('input[name="modo"]').forEach(r => r.addEventListener("change", () => {
     if (!r.checked || ocupado) return;
