@@ -303,7 +303,7 @@
 
     <div class="rodape">
       <button class="btn-principal" id="btn-separar" type="button">PROCESSAR</button>
-      <div class="versao">Versão web 1.11.2</div>
+      <div class="versao">Versão web 1.12</div>
     </div>
   </aside>
 
@@ -1047,9 +1047,11 @@ const Logica = (() => {
   // separadores e três blocos, impresso em frente e verso na A4-Etiqueta, com as folhas normais
   // como folhas de inserção. As páginas do original nunca são alteradas.
   const NOME_MODO_BLOCOS = "Álbuns DBP - Divisão blocos";
-  // Capas que não levam cópia do Atelier (o RULES.md do sistema de cópias, confirmado a 2026-11-19)
+  // Capas que não levam cópia do Atelier (o RULES.md do sistema de cópias, confirmado a 2026-11-19).
+  // Na 1.12 (utilizador, 2026-12-09): o Gold Book saiu (leva cópia) e entrou o Heritage Colorfull
+  // ("Colorfull" com dois l, como vem nas folhas).
   const CAPAS_SEM_COPIA = ["basic", "koylab", "minibook 20x20", "christmas photo album",
-    "heritage golden christmas album", "gold book"];
+    "heritage golden christmas album", "heritage colorfull christmas album"];
   const RE_CODIGO_ITEM = /^\d{7}$/u;
   const FOLGA_COLUNA = 12; // pt: acima disto, a palavra seguinte já é de outra coluna da tabela
   const RE_RODAPE_VERSAO = /DreambooksPro\s+Express\s+v\d/iu; // o rodapé "DreambooksPro Express v2.0"
@@ -1104,14 +1106,34 @@ const Logica = (() => {
     return { dados, observacoes, produtos, obsTexto };
   }
 
+  // Malas que não contam como box: a Bolsa Líbia e, desde a 1.12, a Christmas Bag dos álbuns XMAS
+  // (a Christmas Kraft Box conta). Confirmado pelo utilizador a 2026-12-09.
+  const RE_MALA_SEM_COPIA = /bolsa\s+l[ií]bia|christmas\s+bag/iu;
+
+  // A linha da capa. O gerador corta as linhas compridas pelo início e põe "..." no lugar
+  // ("...pa - Christmas Albuns - Heritage Golden Christmas Album", ou até "...- Christmas Albuns - …").
+  // Desde a 1.12 conta também como capa uma linha cortada cujo primeiro segmento é o fim de "Capa":
+  // "pa" ou "apa"; vazio ou só "a" apenas se o segmento seguinte for "Christmas Albuns" (a categoria
+  // das capas de Natal), porque um "...-" sozinho pode ser o fim de qualquer produto. Primeiro procura
+  // a linha inteira.
+  function linhaDaCapa(produtos) {
+    const inteira = produtos.find(p => /^Capa\s+-/u.test(p));
+    if (inteira) return inteira;
+    return produtos.find(p => {
+      const m = p.match(/^\.\.\.(\S*?)\s*-\s+(.*)$/u);
+      if (!m || !"Capa".endsWith(m[1])) return false;
+      return m[1].length >= 2 || /^Christmas\s+Albuns\s+-\s/iu.test(m[2]);
+    }) || null;
+  }
+
   // Bloco de um álbum: 2 (sem cópia) se a capa for uma das CAPAS_SEM_COPIA, ou Mini Books, e a folha
-  // não tiver uma box (a Bolsa Líbia não conta como box); senão 1. Na dúvida (sem capa, capa cortada
-  // pelo gerador), bloco 1: uma cópia a mais custa menos do que uma em falta.
+  // não tiver uma box (a Bolsa Líbia e a Christmas Bag não contam como box); senão 1. Na dúvida (sem
+  // capa), bloco 1: uma cópia a mais custa menos do que uma em falta.
   function blocoDoAlbum(produtos) {
-    const capa = produtos.find(p => /^Capa\s+-/u.test(p));
+    const capa = linhaDaCapa(produtos);
     const modelo = capa ? capa.split(" - ").pop().trim() : null;
     const miniBooks = produtos.some(p => p.startsWith("Formato - Mini Books"));
-    const box = produtos.some(p => p.startsWith("Mala / Box") && !/bolsa\s+l[ií]bia/iu.test(p));
+    const box = produtos.some(p => p.startsWith("Mala / Box") && !RE_MALA_SEM_COPIA.test(p));
     const semCopia = (CAPAS_SEM_COPIA.includes((modelo || "").toLowerCase()) || miniBooks) && !box;
     return { bloco: semCopia ? 2 : 1, modelo, miniBooks, box };
   }
@@ -2484,7 +2506,9 @@ function criarProgresso(el, tituloBase = document.title) {
   function mostrarBlocos() {
     const t = trabalho, plano = t.plano, b = plano.blocos;
     const nPartes = plano.partes.length;
-    linhaCombinado(!!t.combinado);
+    // No modo DBP só se descarrega o lote em blocos (1.11.3, a pedido do utilizador): o PDF
+    // combinado não serve para imprimir neste modo e podia ser impresso por engano
+    linhaCombinado(false);
     mostrarTempo(t);
     $("stat-total-txt").textContent = "Páginas no lote";
     $("stat-etiqueta-txt").textContent = "Folhas A4-Etiqueta · frente e verso";
