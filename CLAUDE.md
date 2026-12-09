@@ -34,6 +34,8 @@ Na **1.11.1** (2026-12-09, a pedido do utilizador) o botão **Separar fica desat
 
 Na **1.11.2** (2026-12-09, a pedido do utilizador) o botão verde passa de "Separar" a **"PROCESSAR"** (em maiúsculas, como o utilizador escreveu; "A processar…" enquanto trabalha), porque no modo Só combinar não se separa nada. As mensagens "carregue em Separar…" passam a "carregue em PROCESSAR…". O `id` continua `btn-separar`.
 
+Na **1.11.3** (2026-12-09, a pedido do utilizador) o modo **Álbuns DBP - Divisão blocos** já não mostra o botão "Descarregar PDF combinado" (`linhaCombinado(false)` no `mostrarBlocos()`): neste modo só se descarrega o lote em blocos, para o combinado não ser impresso por engano. Nos outros dois modos nada muda (no Combinar + Inserção o combinado continua a ser o passo 1, porque é ele que se imprime).
+
 Desde a **1.8** (2026-11-19) **o tipo de PDF é detetado sozinho**, folha a folha, e um PDF pode misturar os dois tipos (ver "O domínio" → "Deteção automática"). Da 1.5 à 1.7.4 o operador escolhia primeiro o **tipo de PDF**: **Fotolivros / Álbuns Dreambooks** (a regra de sempre, etiqueta detetada pela imagem) ou **Biscates / Álbuns 00** (folhas DreambooksPro Express, e desde a 1.7.3 também os álbuns DreambooksPRO da pasta "00", em que a etiqueta é a folha com o número de encomenda visível). Ver "O domínio" → "Tipo de PDF".
 
 O **modo antigo (ZIP)**, com o PDF partido em blocos por papel, foi **removido da web na 1.4** (2026-10-01), a pedido do utilizador. Continua a existir na versão Python e pode ser reposto a partir do git (ver "Restaurar o modo antigo").

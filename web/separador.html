@@ -303,7 +303,7 @@
 
     <div class="rodape">
       <button class="btn-principal" id="btn-separar" type="button">PROCESSAR</button>
-      <div class="versao">Versão web 1.11.2</div>
+      <div class="versao">Versão web 1.11.3</div>
     </div>
   </aside>
 
@@ -2484,7 +2484,9 @@ function criarProgresso(el, tituloBase = document.title) {
   function mostrarBlocos() {
     const t = trabalho, plano = t.plano, b = plano.blocos;
     const nPartes = plano.partes.length;
-    linhaCombinado(!!t.combinado);
+    // No modo DBP só se descarrega o lote em blocos (1.11.3, a pedido do utilizador): o PDF
+    // combinado não serve para imprimir neste modo e podia ser impresso por engano
+    linhaCombinado(false);
     mostrarTempo(t);
     $("stat-total-txt").textContent = "Páginas no lote";
     $("stat-etiqueta-txt").textContent = "Folhas A4-Etiqueta · frente e verso";
