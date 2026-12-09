@@ -303,7 +303,7 @@
 
     <div class="rodape">
       <button class="btn-principal" id="btn-separar" type="button">PROCESSAR</button>
-      <div class="versao">Versão web 1.12.1</div>
+      <div class="versao">Versão web 1.13</div>
     </div>
   </aside>
 
@@ -1339,9 +1339,113 @@ const Logica = (() => {
     return folhas;
   }
 
+  // Folhas separadoras dos blocos (1.13, a pedido do utilizador): uma faixa da cor do bloco com o
+  // número grande, uma aba da mesma cor na margem direita (cada bloco a uma altura, para se ver de
+  // lado na pilha), as instruções numa caixa e os álbuns numa tabela numerada, em duas colunas.
+  // Cada folha (também as de continuação) tem a faixa, a aba e o rodapé "folha k de n".
+  // b = {n, estado, cor, total, instrucoes: [..], colunas: [{t, w, dir}], linhas: [[..]], vazio, rodape}
+  const CORES_BLOCO = { 1: [0.11, 0.47, 0.24], 2: [0.76, 0.16, 0.13], 3: [0.36, 0.25, 0.64] };
+  const tom = (cor, f) => cor.map(c => 1 - (1 - c) * f); // a cor clareada (f = 0: branco)
+  function comporSeparador(fontes, largura, altura, b) {
+    const M = 40, BASE = 52, ABA = 40, larguraUtil = largura - 2 * M - ABA / 2;
+    const branco = [1, 1, 1], cinza = [0.4, 0.4, 0.4], preto = [0.1, 0.1, 0.1];
+    const folhas = [];
+    let ops, y;
+    const texto = (t, x, yy, size, negrito, cor = preto) => ops.push({ t, x, y: yy, size, negrito, cor });
+    const rect = (x, yy, w, h, cor) => ops.push({ rect: [x, yy, w, h], cor });
+    const cortar = (t, size, negrito, w) => {
+      const f = negrito ? fontes.negrito : fontes.normal;
+      let s = seguroWinAnsi(t);
+      if (f.widthOfTextAtSize(s, size) <= w) return s;
+      while (s && f.widthOfTextAtSize(`${s}...`, size) > w) s = s.slice(0, -1);
+      return `${s}...`;
+    };
+    const nova = () => {
+      ops = [];
+      folhas.push(ops);
+      const primeira = folhas.length === 1, h = primeira ? 150 : 70;
+      // Sem fundo de cor, para poupar tinta (pedido do utilizador): texto a preto e um filete da cor do bloco por baixo
+      rect(M, altura - h + 10, larguraUtil, 2, b.cor);
+      // A aba: bloco 1 em cima, 2 a meio, 3 em baixo (abaixo da faixa)
+      const topoAba = altura - 190 - (b.n - 1) * 170;
+      rect(largura - ABA, topoAba - 150, ABA, 150, b.cor);
+      texto(String(b.n), largura - ABA / 2 - 7, topoAba - 86, 24, true, branco);
+      if (primeira) {
+        texto(String(b.n), M - 4, altura - 128, 120, true, preto);
+        const x = M + fontes.negrito.widthOfTextAtSize(String(b.n), 120) + 18;
+        texto("BLOCO", x, altura - 62, 20, true, preto);
+        texto(b.estado, x, altura - 104, 38, true, preto);
+        y = altura - h - 50;
+        texto(b.total, M, y, 30, true, preto);
+        y -= 24;
+        // Instruções: caixa clara com um filete da cor do bloco
+        const hCaixa = 18 * b.instrucoes.length + 16;
+        rect(M, y - hCaixa, larguraUtil, hCaixa, tom(b.cor, 0.1));
+        rect(M, y - hCaixa, 5, hCaixa, b.cor);
+        b.instrucoes.forEach((l, k) => texto(l, M + 18, y - 22 - 18 * k, 13, k === 0, preto));
+        y -= hCaixa + 28;
+      } else {
+        texto(`BLOCO ${b.n} · ${b.estado} (continuação)`, M, altura - 44, 18, true, preto);
+        y = altura - h - 34;
+      }
+    };
+    nova();
+    if (!b.linhas.length) {
+      if (b.vazio) texto(b.vazio, M, y, 12, false, cinza);
+    } else {
+      // Tabela em duas colunas lado a lado: enche a da esquerda e depois a da direita
+      const GAP = 16, wTab = (larguraUtil - GAP) / 2, passo = 15, size = 9.5;
+      const escala = wTab / b.colunas.reduce((s, c) => s + c.w, 0);
+      const ws = b.colunas.map(c => c.w * escala);
+      let k = 0;
+      while (k < b.linhas.length) {
+        const porCol = Math.max(1, Math.floor((y - BASE - 18) / passo));
+        const naFolha = b.linhas.slice(k, k + 2 * porCol);
+        for (let c = 0; c < 2; c++) {
+          const das = naFolha.slice(c * porCol, (c + 1) * porCol);
+          if (!das.length) break;
+          const x0 = M + c * (wTab + GAP);
+          rect(x0, y - 5, wTab, 1, preto);
+          let x = x0;
+          b.colunas.forEach((col, j) => {
+            const w = ws[j], t = cortar(col.t, 8.5, true, w - 8);
+            const xt = col.dir ? x + w - 5 - fontes.negrito.widthOfTextAtSize(t, 8.5) : x + 5;
+            texto(t, xt, y + 1, 8.5, true, preto);
+            x += w;
+          });
+          das.forEach((linha, r) => {
+            const yy = y - 18 - r * passo;
+            if (r % 2) rect(x0, yy - 4, wTab, passo, tom(b.cor, 0.08));
+            let x = x0;
+            linha.forEach((v, j) => {
+              const w = ws[j], col = b.colunas[j], negrito = j === 1;
+              const t = cortar(v, size, negrito, w - 8);
+              const f = negrito ? fontes.negrito : fontes.normal;
+              const xt = col.dir ? x + w - 5 - f.widthOfTextAtSize(t, size) : x + 5;
+              texto(t, xt, yy, size, negrito, j === 0 ? cinza : preto);
+              x += w;
+            });
+          });
+        }
+        k += naFolha.length;
+        if (k < b.linhas.length) nova();
+      }
+    }
+    folhas.forEach((o, k) => {
+      const r = `${b.rodape}${folhas.length > 1 ? ` · folha ${k + 1} de ${folhas.length}` : ""}`;
+      o.push({ t: r, x: M, y: 26, size: 8, negrito: true, cor: preto });
+    });
+    return folhas;
+  }
+
   function desenharInfo(doc, fontes, largura, altura, ops) {
     const pg = doc.addPage([largura, altura]);
-    for (const o of ops) pg.drawText(seguroWinAnsi(o.t), { x: o.x, y: o.y, size: o.size, font: o.negrito ? fontes.negrito : fontes.normal });
+    const cor = c => PDFLib.rgb(...(c || [0, 0, 0]));
+    for (const o of ops) {
+      if (o.rect) pg.drawRectangle({ x: o.rect[0], y: o.rect[1], width: o.rect[2], height: o.rect[3], color: cor(o.cor) });
+      else pg.drawText(seguroWinAnsi(o.t), { x: o.x, y: o.y, size: o.size, color: cor(o.cor),
+        font: o.negrito ? fontes.negrito : fontes.normal });
+    }
   }
 
   // dados: Uint8Array do PDF combinado; devolve {albuns, plano, pdfs: [{nome, bytes, folhas}],
@@ -1403,10 +1507,17 @@ const Logica = (() => {
 
     const b1n = albuns.filter(a => a.bloco === 1), b2n = albuns.filter(a => a.bloco === 2);
     // Os separadores não dependem da numeração: compõem-se uma vez
-    const sep1 = comporInfo(fontesMedida, L, A, "BLOCO 1 · COM CÓPIA", [`${b1n.length} álbuns`,
-      "Copiar: 1 face para 1 face", "1 cópia Atelier por álbum", "+ cópias de departamento, como hoje"], []);
-    const sep2 = comporInfo(fontesMedida, L, A, "BLOCO 2 · SEM CÓPIA", [`${b2n.length} álbuns (capas sem cópia)`, "Não copiar"],
-      [{ titulo: "ÁLBUNS", colunas: 2, lista: b2n.map(a => `${a.id}  ${a.modelo || (a.miniBooks ? "Mini Books" : "")}`) }]);
+    const rodape = `ÁLBUNS DREAMBOOKSPRO ${hoje}`;
+    const albunsTxt = n => `${n} ${n === 1 ? "álbum" : "álbuns"}`;
+    const sep1 = comporSeparador(fontesMedida, L, A, { n: 1, estado: "COM CÓPIAS", cor: CORES_BLOCO[1], rodape,
+      total: albunsTxt(b1n.length),
+      instrucoes: ["Copiar: 1 face para 1 face", "Cópias Atelier + outros departamentos se aplicável"],
+      colunas: [], linhas: [] });
+    const sep2 = comporSeparador(fontesMedida, L, A, { n: 2, estado: "SEM CÓPIAS", cor: CORES_BLOCO[2], rodape,
+      total: albunsTxt(b2n.length), instrucoes: ["Não copiar", "Capas sem cópia (Basic, KoyLab, Mini Books…)"],
+      colunas: [{ t: "Nº", w: 26, dir: true }, { t: "Álbum", w: 112 }, { t: "Capa", w: 110 }],
+      linhas: b2n.map((a, k) => [String(k + 1), a.id, a.modelo || (a.miniBooks ? "Mini Books" : "")]),
+      vazio: "Nenhum álbum sem cópia neste lote." });
     // Bloco 3: cada álbum com as folhas de índice e o formato do papel (para o encontrar na pilha)
     const porAlbum = new Map();
     for (const a of b1n) {
@@ -1414,9 +1525,12 @@ const Logica = (() => {
       if (extra) porAlbum.set(a.id, { n: extra, formato: a.formato });
     }
     const nIndices3 = [...porAlbum.values()].reduce((s, x) => s + x.n, 0);
-    const sep3 = comporInfo(fontesMedida, L, A, "BLOCO 3 · ÍNDICES", [`${nIndices3} folhas · ${porAlbum.size} álbuns`,
-      "Não copiar · juntar ao álbum na picagem", "Mesma ordem do Bloco 1 · formato do papel entre [ ]"],
-      [{ titulo: "ÁLBUNS", colunas: 3, size: 9, lista: [...porAlbum].map(([id, x]) => `${id}  (${x.n} fl.)${x.formato ? `  [${x.formato}]` : ""}`) }]);
+    const sep3 = comporSeparador(fontesMedida, L, A, { n: 3, estado: "ÍNDICES", cor: CORES_BLOCO[3], rodape,
+      total: `${nIndices3} ${nIndices3 === 1 ? "folha" : "folhas"} · ${albunsTxt(porAlbum.size)}`,
+      instrucoes: ["Não copiar · juntar ao álbum na picagem", "Mesma ordem do Bloco 1"],
+      colunas: [{ t: "Nº", w: 26, dir: true }, { t: "Álbum", w: 112 }, { t: "Folhas", w: 44, dir: true }, { t: "Formato", w: 66 }],
+      linhas: [...porAlbum].map(([id, x], k) => [String(k + 1), id, String(x.n), x.formato || "-"]),
+      vazio: "Sem folhas de índice a mais neste lote." });
 
     // A folha de rosto depende da numeração (páginas das observações, linhas do Inserir), e o número
     // de folhas dela muda a numeração: compõe-se até estabilizar
@@ -1600,7 +1714,7 @@ const Logica = (() => {
     verificarFormato, classificarAuto, composicao, intervalos, dividirLinhas, partirTrabalho, planoImpressao, pdfsPartes,
     LIMITE_CARACTERES, LIMITE_INSERCOES,
     // modo Álbuns DBP - Divisão blocos (1.9)
-    NOME_MODO_BLOCOS, separarBlocos, lerPaginaBlocos, blocoDoAlbum, formatoDoAlbum, albunsDoPdf, sequenciaBlocos, partirLote, comporInfo,
+    NOME_MODO_BLOCOS, separarBlocos, lerPaginaBlocos, blocoDoAlbum, formatoDoAlbum, albunsDoPdf, sequenciaBlocos, partirLote, comporInfo, comporSeparador,
   };
 })();
 </script>
