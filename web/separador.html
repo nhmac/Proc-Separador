@@ -303,7 +303,7 @@
 
     <div class="rodape">
       <button class="btn-principal" id="btn-separar" type="button">PROCESSAR</button>
-      <div class="versao">Versão web 1.13</div>
+      <div class="versao">Versão web 1.13.1</div>
     </div>
   </aside>
 
@@ -1830,7 +1830,11 @@ function criarProgresso(el, tituloBase = document.title) {
   let leituras = 0;       // conta as escolhas de PDF: uma leitura antiga que acabe tarde não conta
   // Modo de operação (1.9): "original" (o de sempre, pela ordem do PDF) ou "blocos" (Álbuns DBP -
   // Divisão blocos). Escolhido à mão; o modo em blocos nunca é escolhido sozinho.
-  let modo = "original";
+  // O modo é sempre o do rádio marcado (1.13.1): o browser repõe o rádio sozinho, sem evento
+  // "change", ao voltar à página, ao recarregar ou ao reabrir um separador suspenso; com o modo
+  // só numa variável, o ecrã mostrava "Só combinar" e o PROCESSAR fazia o Combinar + Inserção.
+  const modoEscolhido = () => (document.querySelector('input[name="modo"]:checked') || { value: "original" }).value;
+  let modo = modoEscolhido();
   const nomeModo = m => (m === "blocos" ? Logica.NOME_MODO_BLOCOS : m === "combinar" ? "Só combinar" : "Combinar + Inserção");
   document.querySelectorAll("[data-nome-modo-blocos]").forEach(e => { e.textContent = Logica.NOME_MODO_BLOCOS; });
   document.querySelectorAll('input[name="modo"]').forEach(r => r.addEventListener("change", () => {
@@ -2278,6 +2282,7 @@ function criarProgresso(el, tituloBase = document.title) {
       await mensagem("As bibliotecas de PDF não carregaram. Recarregue a página.", "erro");
       return;
     }
+    modo = modoEscolhido();
     // Modo Só combinar (1.10, para medir tempos): junta sempre de novo e só devolve o combinado
     if (modo === "combinar") { await soCombinar(); return; }
     // Tempo (1.11): conta desde o clique até o plano estar pronto (sem os pop-ups do fim);
