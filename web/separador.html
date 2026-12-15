@@ -278,8 +278,8 @@
 
     <div class="secao" id="rotulo-modos">Modo</div>
     <div class="modos" role="radiogroup" aria-labelledby="rotulo-modos">
-      <label class="modo"><input type="radio" name="modo" value="combinar"><span>Só combinar<span class="desc">Junta os PDFs.</span></span></label>
-      <label class="modo"><input type="radio" name="modo" value="original" checked><span>Combinar + Inserção<span class="desc">Junta e separa o lote com folhas de inserção. Funciona para tudo DBP, Dreambooks e Fotoprix.</span></span></label>
+      <label class="modo"><input type="radio" name="modo" value="combinar" checked><span>Só combinar<span class="desc">Junta os PDFs.</span></span></label>
+      <label class="modo"><input type="radio" name="modo" value="original"><span>Combinar + Inserção<span class="desc">Junta e separa o lote com folhas de inserção. Funciona para tudo DBP, Dreambooks e Fotoprix.</span></span></label>
       <label class="modo"><input type="radio" name="modo" value="blocos"><span><span data-nome-modo-blocos>Álbuns DBP - Divisão blocos</span><span class="desc">Só para álbuns DBP. Separa o lote em blocos: com cópia, sem cópia e indexs.</span></span></label>
     </div>
     <div class="secao">Carregar encomendas</div>
@@ -303,7 +303,7 @@
 
     <div class="rodape">
       <button class="btn-principal" id="btn-separar" type="button">PROCESSAR</button>
-      <div class="versao">Versão web 1.13.1</div>
+      <div class="versao">Versão web 1.13.2</div>
     </div>
   </aside>
 
@@ -1833,7 +1833,8 @@ function criarProgresso(el, tituloBase = document.title) {
   // O modo é sempre o do rádio marcado (1.13.1): o browser repõe o rádio sozinho, sem evento
   // "change", ao voltar à página, ao recarregar ou ao reabrir um separador suspenso; com o modo
   // só numa variável, o ecrã mostrava "Só combinar" e o PROCESSAR fazia o Combinar + Inserção.
-  const modoEscolhido = () => (document.querySelector('input[name="modo"]:checked') || { value: "original" }).value;
+  // Por omissão (1.13.2, a pedido do utilizador): Só combinar.
+  const modoEscolhido = () => (document.querySelector('input[name="modo"]:checked') || { value: "combinar" }).value;
   let modo = modoEscolhido();
   const nomeModo = m => (m === "blocos" ? Logica.NOME_MODO_BLOCOS : m === "combinar" ? "Só combinar" : "Combinar + Inserção");
   document.querySelectorAll("[data-nome-modo-blocos]").forEach(e => { e.textContent = Logica.NOME_MODO_BLOCOS; });
