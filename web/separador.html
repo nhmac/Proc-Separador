@@ -324,7 +324,7 @@
 
     <div class="rodape">
       <button class="btn-principal" id="btn-separar" type="button">PROCESSAR</button>
-      <div class="versao">Versão web 1.14.1</div>
+      <div class="versao">Versão web 1.14.2</div>
     </div>
   </aside>
 
@@ -1173,6 +1173,10 @@ const Logica = (() => {
     return "";
   }
 
+  // Encomendas 24 horas (1.14.2): só impressões ("Impressão Fotográfica - Impressões 24 Horas - 15x20"),
+  // com as mesmas folhas DreambooksPro Express dos álbuns. Não são álbuns: o modo recusa o lote.
+  const RE_24_HORAS = /impress\S*\s+24\s*h/iu;
+
   // Os álbuns do PDF: cada um começa numa folha com "Encomenda N_N" visível e leva as folhas
   // seguintes (todas têm o código N_N impresso). paginas[i] = {dados, observacoes, produtos, obsTexto, texto}.
   function albunsDoPdf(info, paginas) {
@@ -1205,6 +1209,15 @@ const Logica = (() => {
       a.obsTexto = pags.map(p => p.obsTexto).filter(Boolean).join(" ");
       a.formato = formatoDoAlbum(a.produtos);
       Object.assign(a, blocoDoAlbum(a.produtos));
+    }
+    const de24h = albuns.filter(a => a.produtos.some(p => RE_24_HORAS.test(p)));
+    if (de24h.length) {
+      const uma = de24h.length === 1;
+      const linhas = de24h.slice(0, 15).map(a => `• ${a.id}`);
+      if (de24h.length > 15) linhas.push(`… e mais ${de24h.length - 15}`);
+      throw new Error(`O modo ${NOME_MODO_BLOCOS} é só para álbuns, e este lote tem ` +
+        `${uma ? "1 encomenda" : `${de24h.length} encomendas`} 24 horas; nada foi escrito.\n\n${linhas.join("\n")}\n\n` +
+        "Carregue em Limpar e largue de novo só os álbuns. Para as 24 horas, use o modo Combinar + Inserção.");
     }
     return albuns;
   }
@@ -1700,6 +1713,9 @@ const Logica = (() => {
   // As pastas "1LOTE …" (1.14.1) são criadas à mão antes de imprimir e só se enchem quase no fim do
   // processo: sem PDFs lá dentro são normais e não contam. outros: os caminhos dos ficheiros que não
   // são de encomendas; com um PDF lá dentro (pode ser de uma encomenda, mal nomeado) o aviso mantém-se.
+  // Vários PDFs soltos numa pasta sem o código N_N no nome (1.14.2) são normais: as encomendas de fotos
+  // são só um PDF, porque as fotos já estão no servidor da máquina. Não contam na comparação; "mais de
+  // um PDF" só se avisa numa pasta com o código de uma encomenda.
   const RE_PASTA_1LOTE = /^1\s*lote(?!\p{L})/iu;
   const RE_CODIGO_PASTA = /(?<!\d)\d{5,}_\d{4,}(?!\d)/u;
   const codigoDaPasta = caminho => (RE_CODIGO_PASTA.exec(caminho.split("/").pop()) || [""])[0];
@@ -1742,9 +1758,8 @@ const Logica = (() => {
         return;
       }
       if (n.diretos) {
-        total++;
         comPdf.push(n.caminho);
-        if (n.diretos > 1) varios.push({ pasta: n.caminho, n: n.diretos });
+        if (n.diretos > 1) nPdfs -= n.diretos; else total++;
       } else if (!n.todos && !n.comCodigo) {
         if (!dentroDeEncomenda && !loteVazio(n)) { total++; semPdf.push(n.caminho); }
         return;
@@ -1752,11 +1767,9 @@ const Logica = (() => {
       for (const f of n.filhas) visitar(f, dentroDeEncomenda || n.diretos > 0);
     };
     for (const n of raizes) visitar(n, false);
-    // Uma só pasta com os PDFs todos soltos lá dentro, sem pastas de encomendas: não há o que comparar
-    const soltos = total === 1 && varios.length === 1 && !codigoDaPasta(varios[0].pasta);
     const ordem = (a, b) => compararCaminhos(a, b);
     return { total, pdfs: nPdfs, semPdf: semPdf.sort(ordem), comPdf,
-      comVarios: soltos ? [] : varios.sort((a, b) => ordem(a.pasta, b.pasta)) };
+      comVarios: varios.sort((a, b) => ordem(a.pasta, b.pasta)) };
   }
 
   // etiquetas: [{nome, ler: () => Promise<ArrayBuffer|Uint8Array>}], pela ordem final. Junta as
