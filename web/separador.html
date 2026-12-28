@@ -1713,6 +1713,9 @@ const Logica = (() => {
   // As pastas "1LOTE …" (1.14.1) são criadas à mão antes de imprimir e só se enchem quase no fim do
   // processo: sem PDFs lá dentro são normais e não contam. outros: os caminhos dos ficheiros que não
   // são de encomendas; com um PDF lá dentro (pode ser de uma encomenda, mal nomeado) o aviso mantém-se.
+  // Vários PDFs soltos numa pasta sem o código N_N no nome (1.14.2) são normais: as encomendas de fotos
+  // são só um PDF, porque as fotos já estão no servidor da máquina. Não contam na comparação; "mais de
+  // um PDF" só se avisa numa pasta com o código de uma encomenda.
   const RE_PASTA_1LOTE = /^1\s*lote(?!\p{L})/iu;
   const RE_CODIGO_PASTA = /(?<!\d)\d{5,}_\d{4,}(?!\d)/u;
   const codigoDaPasta = caminho => (RE_CODIGO_PASTA.exec(caminho.split("/").pop()) || [""])[0];
@@ -1755,9 +1758,8 @@ const Logica = (() => {
         return;
       }
       if (n.diretos) {
-        total++;
         comPdf.push(n.caminho);
-        if (n.diretos > 1) varios.push({ pasta: n.caminho, n: n.diretos });
+        if (n.diretos > 1) nPdfs -= n.diretos; else total++;
       } else if (!n.todos && !n.comCodigo) {
         if (!dentroDeEncomenda && !loteVazio(n)) { total++; semPdf.push(n.caminho); }
         return;
@@ -1765,11 +1767,9 @@ const Logica = (() => {
       for (const f of n.filhas) visitar(f, dentroDeEncomenda || n.diretos > 0);
     };
     for (const n of raizes) visitar(n, false);
-    // Uma só pasta com os PDFs todos soltos lá dentro, sem pastas de encomendas: não há o que comparar
-    const soltos = total === 1 && varios.length === 1 && !codigoDaPasta(varios[0].pasta);
     const ordem = (a, b) => compararCaminhos(a, b);
     return { total, pdfs: nPdfs, semPdf: semPdf.sort(ordem), comPdf,
-      comVarios: soltos ? [] : varios.sort((a, b) => ordem(a.pasta, b.pasta)) };
+      comVarios: varios.sort((a, b) => ordem(a.pasta, b.pasta)) };
   }
 
   // etiquetas: [{nome, ler: () => Promise<ArrayBuffer|Uint8Array>}], pela ordem final. Junta as
