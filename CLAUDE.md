@@ -51,7 +51,7 @@ Na **1.13.1** (2026-12-15, a pedido do utilizador: o ecrã mostrava "Só combina
 
 Na **1.13.2** (2026-12-15, a pedido do utilizador) o modo escolhido por omissão passa a ser **Só combinar** (antes Combinar + Inserção): o `checked` está no rádio `combinar` e o `modoEscolhido()` cai em `combinar` se nenhum estiver marcado. A lógica não muda.
 
-Na **1.14** (2026-12-28, a pedido do utilizador; **ainda não publicada**) a app **confere as pastas largadas: o número de PDFs tem de ser sempre igual ao número de pastas** (regra do utilizador). Até à 1.13.2 uma pasta sem o PDF da encomenda (ou com o PDF mal nomeado, `..._label (1).pdf`) ficava de fora sem aviso.
+Na **1.14** (2026-12-28, a pedido do utilizador) a app **confere as pastas largadas: o número de PDFs tem de ser sempre igual ao número de pastas** (regra do utilizador). Até à 1.13.2 uma pasta sem o PDF da encomenda (ou com o PDF mal nomeado, `..._label (1).pdf`) ficava de fora sem aviso.
 - `Logica.conferirPastas(pastas, pdfs, jaNaLista)`: pasta de encomenda = a que tem o código `N_N` no nome, a que tem PDFs de encomendas lá dentro ou, fora destas, a que não tem nenhum em lado nenhum. As subpastas de uma encomenda (imagens…) e as pastas que só agrupam (dia, 30x30, XMAS) não contam. Uma só pasta com os PDFs todos soltos lá dentro não dá aviso.
 - Pastas sem PDF, ou com mais de um: pop-up ao largar e caixa âmbar fixa por cima da lista. **Só avisa, não bloqueia** o PROCESSAR. A pasta sai do aviso quando chega o PDF dela (`somarPastas()`: o mesmo código, ou a mesma pasta largada outra vez).
 - Os nomes reais das pastas do posto não foram confirmados; se tiverem outra forma (sem código, com o PDF numa subpasta), podem aparecer falsos avisos.
