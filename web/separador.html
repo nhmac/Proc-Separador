@@ -324,7 +324,7 @@
 
     <div class="rodape">
       <button class="btn-principal" id="btn-separar" type="button">PROCESSAR</button>
-      <div class="versao">Versão web 1.14</div>
+      <div class="versao">Versão web 1.14.1</div>
     </div>
   </aside>
 
@@ -1697,9 +1697,13 @@ const Logica = (() => {
   // fora destas, a que não tem nenhum em lado nenhum. As subpastas de uma encomenda (imagens…) e as
   // pastas que só agrupam outras não contam. Devolve {total, pdfs, semPdf: [caminho], comVarios:
   // [{pasta, n}], comPdf: [caminho]}.
+  // As pastas "1LOTE …" (1.14.1) são criadas à mão antes de imprimir e só se enchem quase no fim do
+  // processo: sem PDFs lá dentro são normais e não contam. outros: os caminhos dos ficheiros que não
+  // são de encomendas; com um PDF lá dentro (pode ser de uma encomenda, mal nomeado) o aviso mantém-se.
+  const RE_PASTA_1LOTE = /^1\s*lote(?!\p{L})/iu;
   const RE_CODIGO_PASTA = /(?<!\d)\d{5,}_\d{4,}(?!\d)/u;
   const codigoDaPasta = caminho => (RE_CODIGO_PASTA.exec(caminho.split("/").pop()) || [""])[0];
-  function conferirPastas(pastas, pdfs, jaNaLista = []) {
+  function conferirPastas(pastas, pdfs, jaNaLista = [], outros = []) {
     const nos = new Map();
     const no = caminho => {
       if (!nos.has(caminho)) nos.set(caminho, { caminho, codigo: codigoDaPasta(caminho), filhas: [], diretos: 0, todos: 0, comCodigo: false });
@@ -1725,6 +1729,9 @@ const Logica = (() => {
     for (const n of nos.values()) {
       if (n.codigo) for (let m = nos.get(maeDe(n.caminho)); m; m = nos.get(maeDe(m.caminho))) m.comCodigo = true;
     }
+    const pdfsOutros = outros.filter(c => /\.pdf$/iu.test(c));
+    const loteVazio = n => RE_PASTA_1LOTE.test(n.caminho.split("/").pop()) &&
+      !pdfsOutros.some(c => c.startsWith(`${n.caminho}/`));
     const semPdf = [], comPdf = [], varios = [];
     const visitar = (n, dentroDeEncomenda) => {
       if (n.codigo) {
@@ -1739,7 +1746,7 @@ const Logica = (() => {
         comPdf.push(n.caminho);
         if (n.diretos > 1) varios.push({ pasta: n.caminho, n: n.diretos });
       } else if (!n.todos && !n.comCodigo) {
-        if (!dentroDeEncomenda) { total++; semPdf.push(n.caminho); }
+        if (!dentroDeEncomenda && !loteVazio(n)) { total++; semPdf.push(n.caminho); }
         return;
       }
       for (const f of n.filhas) visitar(f, dentroDeEncomenda || n.diretos > 0);
@@ -2187,7 +2194,7 @@ function criarProgresso(el, tituloBase = document.title) {
       }
       porCodigo.set(c, e.nome);
     }
-    const conferencia = Logica.conferirPastas(pastas, etiquetas.map(it => it.caminho), antes.map(e => e.nome));
+    const conferencia = Logica.conferirPastas(pastas, etiquetas.map(it => it.caminho), antes.map(e => e.nome), outros.map(o => o.caminho));
     const conferidas = somarPastas(continuar ? pdf.pastas : { semPdf: [], comVarios: [] }, conferencia, novas);
     if (!novas.length) {
       pdf.pastas = conferidas;
