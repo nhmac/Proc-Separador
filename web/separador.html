@@ -206,14 +206,34 @@
     background: var(--sub); border: 1px solid var(--borda); color: var(--texto); font: 13.5px var(--mono);
   }
   .campo-nome:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-  .lista-etiquetas { padding: 14px 20px; display: grid; gap: 8px; }
-  .lista-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .lista-topo b { font: 600 16px/1.3 var(--display); }
+  /* A lista ocupa a altura que sobra e só ela tem scroll (1.14) */
+  .lista-etiquetas { flex: 0 1 auto; min-height: 0; padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
+  .lista-etiquetas > * { flex: none; }
+  .lista-topo { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .lista-topo b { font: 600 20px/1.3 var(--display); }
   .btn-pequeno { width: auto; height: 30px; padding: 0 12px; font-size: 13px; }
-  #lista-ordem { margin: 4px 0 0; padding-left: 3.2em; max-height: 55vh; overflow-y: auto; font: 13px/1.7 var(--mono); }
-  #lista-ordem .grupo { border-top: 1px dashed var(--borda); margin-top: 4px; padding-top: 4px; }
-  #lista-ordem .pasta { color: var(--texto-sec); }
-  .ignorados { font-size: 13px; color: var(--texto-sec); white-space: pre-wrap; overflow-wrap: anywhere; }
+  #lista-ordem {
+    flex: 0 1 auto; min-height: 160px; margin: 0; padding: 0; list-style: none; overflow-y: auto;
+    border: 1px solid var(--borda); border-radius: 8px; background: var(--sub);
+  }
+  #lista-ordem li { display: flex; align-items: center; gap: 4px 12px; min-height: 32px; padding: 4px 14px 4px 0; flex-wrap: wrap; }
+  #lista-ordem li:not(.grupo) + li:not(.grupo) { border-top: 1px solid var(--card); }
+  #lista-ordem .grupo {
+    position: sticky; top: 0; padding-left: 14px; justify-content: space-between;
+    background: var(--card-hover); font-size: 13px; font-weight: 600; overflow-wrap: anywhere;
+  }
+  #lista-ordem .grupo span { font-weight: 400; color: var(--texto-sec); }
+  #lista-ordem .num { width: 48px; text-align: right; color: var(--texto-sec); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  #lista-ordem .codigo { font: 13.5px/1.5 var(--mono); overflow-wrap: anywhere; }
+  #lista-ordem .pasta { font-size: 13px; color: var(--texto-sec); overflow-wrap: anywhere; }
+  #lista-ordem .marca { margin-left: auto; padding: 1px 8px; border: 1px solid var(--etiqueta-borda); border-radius: 999px; font-size: 12px; color: var(--etiqueta-texto); }
+  .aviso-pastas {
+    padding: 10px 14px; border: 1px solid var(--etiqueta-borda); border-radius: 8px; background: var(--etiqueta-fundo);
+    font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 24vh; overflow-y: auto;
+  }
+  .ignorados { font-size: 13px; color: var(--texto-sec); }
+  .ignorados summary { cursor: pointer; }
+  .ignorados div { margin-top: 8px; max-height: 24vh; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
   .linha-combinado { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; }
   .linha-combinado .btn-principal { width: auto; min-width: 200px; }
   .resultado-combinar { padding: 16px 20px; display: grid; gap: 10px; }
@@ -268,6 +288,7 @@
     .valor .btn-principal { width: 100%; }
     .campo { flex-direction: column; }
     .campo .copiar { width: 100%; }
+    #lista-ordem { max-height: 60vh; }
   }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -303,7 +324,7 @@
 
     <div class="rodape">
       <button class="btn-principal" id="btn-separar" type="button">PROCESSAR</button>
-      <div class="versao">Versão web 1.13.2</div>
+      <div class="versao">Versão web 1.14</div>
     </div>
   </aside>
 
@@ -322,12 +343,15 @@
     <!-- Etiquetas por juntar (1.10): a ordem em que vão entrar no PDF combinado -->
     <section class="card lista-etiquetas" id="lista-etiquetas" aria-label="Encomendas a juntar" hidden>
       <div class="lista-topo">
-        <b id="lista-titulo"></b>
+        <div>
+          <b id="lista-titulo"></b>
+          <div class="nota" id="lista-nota"></div>
+        </div>
         <button class="btn btn-pequeno" id="btn-limpar" type="button">Limpar</button>
       </div>
-      <div class="nota" id="lista-nota"></div>
-      <ol id="lista-ordem"></ol>
-      <div class="ignorados" id="lista-ignorados" hidden></div>
+      <div class="aviso-pastas" id="aviso-pastas" role="status" hidden></div>
+      <ol id="lista-ordem" tabindex="0" aria-label="Encomendas, pela ordem em que vão ser juntas"></ol>
+      <details class="ignorados" id="lista-ignorados" hidden><summary></summary><div></div></details>
     </section>
 
     <!-- Modo Só combinar (1.10): o PDF combinado e o tempo -->
@@ -1666,6 +1690,68 @@ const Logica = (() => {
   // itens: [{caminho, nome, ...}] → os mesmos objetos, por ordem
   const ordenarEtiquetas = itens => [...itens].sort((x, y) => compararCaminhos(x.caminho, y.caminho));
 
+  // Conferência das pastas largadas (1.14, regra do utilizador: o número de PDFs é sempre igual ao
+  // número de pastas). pastas: os caminhos de todas as pastas; pdfs: os caminhos dos PDFs das
+  // encomendas; jaNaLista: os nomes dos PDFs das largadas anteriores.
+  // Pasta de encomenda = a que tem o código N_N no nome, a que tem PDFs de encomendas lá dentro, ou,
+  // fora destas, a que não tem nenhum em lado nenhum. As subpastas de uma encomenda (imagens…) e as
+  // pastas que só agrupam outras não contam. Devolve {total, pdfs, semPdf: [caminho], comVarios:
+  // [{pasta, n}], comPdf: [caminho]}.
+  const RE_CODIGO_PASTA = /(?<!\d)\d{5,}_\d{4,}(?!\d)/u;
+  const codigoDaPasta = caminho => (RE_CODIGO_PASTA.exec(caminho.split("/").pop()) || [""])[0];
+  function conferirPastas(pastas, pdfs, jaNaLista = []) {
+    const nos = new Map();
+    const no = caminho => {
+      if (!nos.has(caminho)) nos.set(caminho, { caminho, codigo: codigoDaPasta(caminho), filhas: [], diretos: 0, todos: 0, comCodigo: false });
+      return nos.get(caminho);
+    };
+    const maeDe = caminho => caminho.slice(0, caminho.lastIndexOf("/"));
+    for (const p of pastas) no(p);
+    const raizes = [];
+    for (const n of nos.values()) {
+      const mae = nos.get(maeDe(n.caminho));
+      if (mae) mae.filhas.push(n); else raizes.push(n);
+    }
+    const codigos = new Set(jaNaLista.map(codigoDaPasta));
+    let total = 0, nPdfs = 0;
+    for (const p of pdfs) {
+      codigos.add((RE_CODIGO_PASTA.exec(p.split("/").pop()) || [""])[0]);
+      const mae = nos.get(maeDe(p));
+      if (!mae) continue;            // PDF largado solto, sem pasta
+      nPdfs++;
+      mae.diretos++;
+      for (let n = mae; n; n = nos.get(maeDe(n.caminho))) n.todos++;
+    }
+    for (const n of nos.values()) {
+      if (n.codigo) for (let m = nos.get(maeDe(n.caminho)); m; m = nos.get(maeDe(m.caminho))) m.comCodigo = true;
+    }
+    const semPdf = [], comPdf = [], varios = [];
+    const visitar = (n, dentroDeEncomenda) => {
+      if (n.codigo) {
+        if (!n.todos && codigos.has(n.codigo)) return;   // o PDF desta encomenda está noutro sítio
+        total++;
+        if (!n.todos) semPdf.push(n.caminho); else comPdf.push(n.caminho);
+        if (n.todos > 1) varios.push({ pasta: n.caminho, n: n.todos });
+        return;
+      }
+      if (n.diretos) {
+        total++;
+        comPdf.push(n.caminho);
+        if (n.diretos > 1) varios.push({ pasta: n.caminho, n: n.diretos });
+      } else if (!n.todos && !n.comCodigo) {
+        if (!dentroDeEncomenda) { total++; semPdf.push(n.caminho); }
+        return;
+      }
+      for (const f of n.filhas) visitar(f, dentroDeEncomenda || n.diretos > 0);
+    };
+    for (const n of raizes) visitar(n, false);
+    // Uma só pasta com os PDFs todos soltos lá dentro, sem pastas de encomendas: não há o que comparar
+    const soltos = total === 1 && varios.length === 1 && !codigoDaPasta(varios[0].pasta);
+    const ordem = (a, b) => compararCaminhos(a, b);
+    return { total, pdfs: nPdfs, semPdf: semPdf.sort(ordem), comPdf,
+      comVarios: soltos ? [] : varios.sort((a, b) => ordem(a.pasta, b.pasta)) };
+  }
+
   // etiquetas: [{nome, ler: () => Promise<ArrayBuffer|Uint8Array>}], pela ordem final. Junta as
   // páginas de cada uma, tal e qual e pela ordem de cada ficheiro. Devolve {bytes, folhas: [n por
   // etiqueta]}. Uma etiqueta ilegível ou sem páginas para tudo: nada é entregue.
@@ -1708,6 +1794,7 @@ const Logica = (() => {
 
   return {
     ehEtiqueta, semEtiquetaDeEnvio, codigoDoFicheiro, compararCaminhos, ordenarEtiquetas, juntarEtiquetas,
+    codigoDaPasta, conferirPastas,
     PAPEL, PERFIL, TIPOS, FAMILIAS, MISTO, nomeTipo, separar, contarFolhas, nomeSeguro, semExtensao,
     // expostas para os testes
     palavras, imagens, numeroNoCabecalho, detectaEtiqueta, analisarPaginas, caixaDe, abrirParaLeitura, descricaoPaginas,
@@ -1944,7 +2031,7 @@ function criarProgresso(el, tituloBase = document.title) {
 
   // Um PDF combinado (o de sempre) ou etiquetas para juntar (1.10). Etiquetas = *_label.pdf ou
   // PDFs com o nome da encomenda, soltos ou dentro das pastas; o resto das pastas é ignorado.
-  async function escolhidos(itens) {
+  async function escolhidos(itens, pastas = []) {
     if (ocupado || !itens.length) return;
     const etiquetas = itens.filter(it => Logica.ehEtiqueta(it.ficheiro.name));
     const soltos = itens.filter(it => it.caminho.split("/").filter(Boolean).length === 1);
@@ -1967,13 +2054,13 @@ function criarProgresso(el, tituloBase = document.title) {
         "ou só um PDF combinado.");
       return;
     }
-    juntarLista(etiquetas, itens.filter(it => !Logica.ehEtiqueta(it.ficheiro.name)));
+    juntarLista(etiquetas, itens.filter(it => !Logica.ehEtiqueta(it.ficheiro.name)), pastas);
   }
 
   // Arrastar para a janela: um PDF combinado, ou etiquetas / pastas das encomendas (1.10)
   const lerEntradas = leitor => new Promise((ok, falha) => leitor.readEntries(ok, falha));
   const ficheiroDe = entrada => new Promise((ok, falha) => entrada.file(ok, falha));
-  // cont: {pastas, encomendas, avisar()} para a barra de progresso enquanto se leem as pastas.
+  // cont: {pastas: [caminho], encomendas, avisar()}, com as pastas para a conferência (1.14) e para a barra de progresso enquanto se leem as pastas.
   // Dentro das pastas, os ficheiros que não são de encomendas (JPG, complete.pdf…) ficam só com o
   // nome: a app nunca os abre, e pedir cada ficheiro ao sistema (numa pasta da rede) é o que demora.
   async function recolher(entrada, lista, cont) {
@@ -1985,7 +2072,7 @@ function criarProgresso(el, tituloBase = document.title) {
       else lista.push({ caminho, ficheiro: { name: entrada.name } });
       if (encomenda && cont) { cont.encomendas++; cont.avisar(); }
     } else if (entrada.isDirectory) {
-      if (cont) { cont.pastas++; cont.avisar(); }
+      if (cont) { cont.pastas.push(entrada.fullPath || `/${entrada.name}`); cont.avisar(); }
       const leitor = entrada.createReader();
       for (let lote = await lerEntradas(leitor); lote.length; lote = await lerEntradas(leitor)) {
         for (const e of lote) await recolher(e, lista, cont);
@@ -2010,7 +2097,7 @@ function criarProgresso(el, tituloBase = document.title) {
     // sobretudo na rede, demora)
     const comPastas = entradas.some(en => en.isDirectory);
     const cont = {
-      pastas: 0, encomendas: 0,
+      pastas: [], encomendas: 0,
       avisar() {
         barraProgresso.fase(`A ler as pastas · ${plural(this.encomendas, "encomenda encontrada", "encomendas encontradas")}`);
       },
@@ -2035,7 +2122,7 @@ function criarProgresso(el, tituloBase = document.title) {
       barraProgresso.concluir(true, `Pastas lidas · ${plural(cont.encomendas, "encomenda", "encomendas")}`);
       estado("Pronto");
     }
-    escolhidos(itens);
+    escolhidos(itens, cont.pastas);
   });
 
   // ---------------------------------------------------------------- etiquetas para juntar (1.10)
@@ -2046,7 +2133,37 @@ function criarProgresso(el, tituloBase = document.title) {
 
   // Cada largada é um grupo: as etiquetas dele entram ordenadas pelas pastas, a seguir às que já lá
   // estavam (como no PDFgear, grupo a grupo). Uma etiqueta repetida (mesmo nome) não entra duas vezes.
-  async function juntarLista(etiquetas, outros) {
+  // Pastas sem o PDF da encomenda, ou com mais de um (1.14): o texto do pop-up e do aviso da lista
+  const nomePasta = caminho => caminho.split("/").filter(Boolean).join(" › ");
+  function textoPastas({ semPdf, comVarios }, maximo = Infinity) {
+    const bloco = (titulo, linhas) => (linhas.length ? [[titulo, ...linhas.slice(0, maximo).map(l => `• ${l}`),
+      ...(linhas.length > maximo ? [`… e mais ${linhas.length - maximo}`] : [])].join("\n")] : []);
+    return [
+      ...bloco(`Pastas sem o PDF da encomenda: ${semPdf.length}`, semPdf.map(nomePasta)),
+      ...bloco(`Pastas com mais de um PDF de encomenda: ${comVarios.length}`, comVarios.map(v => `${nomePasta(v.pasta)} (${v.n} PDFs)`)),
+    ].join("\n\n");
+  }
+  // Junta a conferência desta largada à das anteriores. Uma pasta que faltava deixa de faltar quando
+  // chega o PDF dela (o mesmo código, ou a mesma pasta largada outra vez, sozinha ou dentro da do dia).
+  function somarPastas(antes, agora, novas) {
+    const codigos = new Set(novas.map(e => Logica.codigoDaPasta(e.nome)));
+    const mesma = (a, b) => a === b || a.endsWith(b) || b.endsWith(a);   // os caminhos começam por "/"
+    const falta = antes.semPdf.filter(p => !codigos.has(Logica.codigoDaPasta(p) || null) && !agora.comPdf.some(q => mesma(p, q)));
+    return {
+      semPdf: [...falta, ...agora.semPdf.filter(p => !falta.some(q => mesma(p, q)))],
+      comVarios: [...antes.comVarios.filter(v => !agora.comVarios.some(w => mesma(v.pasta, w.pasta))), ...agora.comVarios],
+    };
+  }
+
+  async function avisarPastas(conferencia) {
+    if (conferencia.semPdf.length || conferencia.comVarios.length) {
+      await mensagem("Cada pasta tem de ter o PDF da sua encomenda, e só um.\n\n" +
+        `${plural(conferencia.total, "pasta", "pastas")} · ${plural(conferencia.pdfs, "PDF", "PDFs")}\n\n` +
+        `${textoPastas(conferencia, 15)}\n\nConfirme estas pastas antes de carregar em PROCESSAR.`);
+    }
+  }
+
+  async function juntarLista(etiquetas, outros, pastas = []) {
     const continuar = !!(pdf && pdf.etiquetas);
     const antes = continuar ? pdf.etiquetas : [];
     const vistos = new Set(antes.map(e => e.nome.toLowerCase()));
@@ -2070,8 +2187,13 @@ function criarProgresso(el, tituloBase = document.title) {
       }
       porCodigo.set(c, e.nome);
     }
+    const conferencia = Logica.conferirPastas(pastas, etiquetas.map(it => it.caminho), antes.map(e => e.nome));
+    const conferidas = somarPastas(continuar ? pdf.pastas : { semPdf: [], comVarios: [] }, conferencia, novas);
     if (!novas.length) {
+      pdf.pastas = conferidas;
+      atualizarVista();
       await mensagem(`Estas encomendas já estão na lista:\n\n${repetidas.slice(0, 10).map(n => `• ${n}`).join("\n")}`);
+      await avisarPastas(conferencia);
       return;
     }
     leituras++;          // uma leitura de PDF ainda a decorrer deixa de contar
@@ -2081,6 +2203,7 @@ function criarProgresso(el, tituloBase = document.title) {
     pdf = {
       nome: nomeEscolhido(), dados: null, folhas: null, grupos: grupo,
       etiquetas: [...antes, ...novas],
+      pastas: conferidas,
       ignorados: [...(continuar ? pdf.ignorados : []), ...outros.map(o => o.caminho.split("/").filter(Boolean).join(" › "))],
     };
     $("btn-separar").disabled = false;
@@ -2097,6 +2220,7 @@ function criarProgresso(el, tituloBase = document.title) {
       await mensagem(`${plural(repetidas.length, "encomenda já estava", "encomendas já estavam")} na lista e não ` +
         `${repetidas.length === 1 ? "entrou" : "entraram"} outra vez:\n\n${repetidas.slice(0, 10).map(n => `• ${n}`).join("\n")}`);
     }
+    await avisarPastas(conferencia);
   }
 
   // Mudar o nome depois de separar deita fora o resultado: os ficheiros gerados tinham o nome antigo
@@ -2125,32 +2249,66 @@ function criarProgresso(el, tituloBase = document.title) {
     atualizarVista();
   });
 
+  // Cada encomenda pelo código (sem o "_label"); as pastas que as agrupam (dia, 30x30…) e cada largada
+  // são um cabeçalho; os ficheiros ignorados ficam recolhidos, juntos por nome (1.14).
   function mostrarLista() {
-    const ol = $("lista-ordem");
-    ol.replaceChildren();
-    let grupoAnt = 0;
+    const n = pdf.etiquetas.length;
+    // As pastas acima da pasta da encomenda: a que tem o código no nome ou, sem ele, a que tem o PDF
+    const grupoDe = e => {
+      const pastas = e.caminho.split("/").filter(Boolean).slice(0, -1);
+      const k = pastas.findIndex(p => Logica.codigoDaPasta(p));
+      return pastas.slice(0, k < 0 ? -1 : k).join(" › ");
+    };
+    const seccoes = [];
     for (const e of pdf.etiquetas) {
-      const li = el("li", {}, el("span", { textContent: Logica.semExtensao(e.nome) }),
-        ...(e.pasta ? [el("span", { className: "pasta", textContent: `  · ${e.pasta}` })] : []));
-      if (grupoAnt && e.grupo !== grupoAnt) li.classList.add("grupo");
-      grupoAnt = e.grupo;
-      ol.append(li);
+      const nome = grupoDe(e), ultima = seccoes[seccoes.length - 1];
+      if (ultima && ultima.nome === nome && ultima.grupo === e.grupo) ultima.encomendas.push(e);
+      else seccoes.push({ nome, grupo: e.grupo, encomendas: [e] });
     }
-    $("lista-titulo").textContent = `${plural(pdf.etiquetas.length, "encomenda", "encomendas")} por esta ordem`;
-    $("lista-nota").textContent = (pdf.grupos > 1 ? `${pdf.grupos} grupos, pela ordem em que os largou; ` : "") +
-      "dentro de cada grupo, pelo nome da pasta (como no Explorador: Nome, crescente). " +
-      "Para acrescentar outro grupo, largue mais pastas.";
-    // Ignorados: os PDFs que não são etiquetas (ex.: TEMPLATES_capa.pdf) pelo nome; o resto (JPG…) só contado
-    const ignPdf = pdf.ignorados.filter(n => /\.pdf$/iu.test(n));
+    const linhasLista = [];
+    let num = 0;
+    for (const s of seccoes) {
+      const titulo = [pdf.grupos > 1 ? `Grupo ${s.grupo}` : "", s.nome].filter(Boolean).join(" · ");
+      if (titulo) {
+        linhasLista.push(el("li", { className: "grupo" }, titulo,
+          el("span", { textContent: plural(s.encomendas.length, "encomenda", "encomendas") })));
+      }
+      for (const e of s.encomendas) {
+        const codigo = Logica.semExtensao(e.nome).replace(/(_processed)?_label$/iu, "");
+        const varios = pdf.pastas.comVarios.some(v => e.caminho.startsWith(`${v.pasta}/`));
+        const marcas = [Logica.semEtiquetaDeEnvio(e.nome) ? "sem etiqueta de envio" : "", varios ? "mais de um PDF na pasta" : ""].filter(Boolean);
+        linhasLista.push(el("li", {}, el("span", { className: "num", textContent: ++num }),
+          el("span", { className: "codigo", textContent: codigo }),
+          ...(e.pasta && e.pasta !== codigo ? [el("span", { className: "pasta", textContent: e.pasta })] : []),
+          ...(marcas.length ? [el("span", { className: "marca", textContent: marcas.join(" · ") })] : [])));
+      }
+    }
+    $("lista-ordem").replaceChildren(...linhasLista);
+    $("lista-titulo").textContent = plural(n, "encomenda", "encomendas");
+    $("lista-nota").textContent = "Pela ordem das pastas, como no Explorador" +
+      (pdf.grupos > 1 ? `, em ${pdf.grupos} grupos` : "") +
+      ". Para acrescentar encomendas, largue mais pastas.";
+    const aviso = textoPastas(pdf.pastas);
+    $("aviso-pastas").hidden = !aviso;
+    $("aviso-pastas").textContent = aviso;
+    // Ignorados: os PDFs que não são de encomendas juntos por nome, os mais raros primeiro e com a pasta
+    // (um PDF mal nomeado aparece uma só vez; um complete.pdf, em todas as pastas); o resto só contado
+    const ignPdf = pdf.ignorados.filter(c => /\.pdf$/iu.test(c));
     const outros = pdf.ignorados.length - ignPdf.length;
-    const linhas = [];
-    if (ignPdf.length) {
-      linhas.push(`PDFs ignorados (não são de encomendas): ${ignPdf.length}`, ...ignPdf.slice(0, 15).map(n => `• ${n}`));
-      if (ignPdf.length > 15) linhas.push(`… e mais ${ignPdf.length - 15}`);
+    const porNome = new Map();
+    for (const c of ignPdf) {
+      const nome = c.split(" › ").pop();
+      porNome.set(nome, [...(porNome.get(nome) || []), c]);
     }
-    if (outros) linhas.push(`${plural(outros, "outro ficheiro ignorado", "outros ficheiros ignorados")} (imagens, etc.)`);
-    $("lista-ignorados").hidden = !linhas.length;
-    $("lista-ignorados").textContent = linhas.join("\n");
+    const linhas = [...porNome].sort((a, b) => a[1].length - b[1].length)
+      .map(([nome, cs]) => (cs.length > 1 ? `${nome} · em ${cs.length} pastas` : cs[0]));
+    if (linhas.length > 100) linhas.splice(100, Infinity, `… e mais ${linhas.length - 100} nomes`);
+    if (outros) linhas.push(plural(outros, "outro ficheiro (imagens, etc.)", "outros ficheiros (imagens, etc.)"));
+    const ign = $("lista-ignorados");
+    ign.hidden = !linhas.length;
+    ign.querySelector("summary").textContent = plural(pdf.ignorados.length, "ficheiro ignorado", "ficheiros ignorados") +
+      (ignPdf.length ? `, ${ignPdf.length} em PDF que não ${ignPdf.length === 1 ? "é de encomenda" : "são de encomendas"}` : "");
+    ign.querySelector("div").textContent = linhas.join("\n");
   }
 
   // Junta as etiquetas antes de separar. Conferência independente: o pdf.js conta as folhas do
