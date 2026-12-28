@@ -324,7 +324,7 @@
 
     <div class="rodape">
       <button class="btn-principal" id="btn-separar" type="button">PROCESSAR</button>
-      <div class="versao">Versão web 1.14.1</div>
+      <div class="versao">Versão web 1.14.2</div>
     </div>
   </aside>
 
@@ -1173,6 +1173,10 @@ const Logica = (() => {
     return "";
   }
 
+  // Encomendas 24 horas (1.14.2): só impressões ("Impressão Fotográfica - Impressões 24 Horas - 15x20"),
+  // com as mesmas folhas DreambooksPro Express dos álbuns. Não são álbuns: o modo recusa o lote.
+  const RE_24_HORAS = /impress\S*\s+24\s*h/iu;
+
   // Os álbuns do PDF: cada um começa numa folha com "Encomenda N_N" visível e leva as folhas
   // seguintes (todas têm o código N_N impresso). paginas[i] = {dados, observacoes, produtos, obsTexto, texto}.
   function albunsDoPdf(info, paginas) {
@@ -1205,6 +1209,15 @@ const Logica = (() => {
       a.obsTexto = pags.map(p => p.obsTexto).filter(Boolean).join(" ");
       a.formato = formatoDoAlbum(a.produtos);
       Object.assign(a, blocoDoAlbum(a.produtos));
+    }
+    const de24h = albuns.filter(a => a.produtos.some(p => RE_24_HORAS.test(p)));
+    if (de24h.length) {
+      const uma = de24h.length === 1;
+      const linhas = de24h.slice(0, 15).map(a => `• ${a.id}`);
+      if (de24h.length > 15) linhas.push(`… e mais ${de24h.length - 15}`);
+      throw new Error(`O modo ${NOME_MODO_BLOCOS} é só para álbuns, e este lote tem ` +
+        `${uma ? "1 encomenda" : `${de24h.length} encomendas`} 24 horas; nada foi escrito.\n\n${linhas.join("\n")}\n\n` +
+        "Carregue em Limpar e largue de novo só os álbuns. Para as 24 horas, use o modo Combinar + Inserção.");
     }
     return albuns;
   }
