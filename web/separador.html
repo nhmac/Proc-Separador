@@ -198,7 +198,7 @@
   .valor { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; min-height: 28px; }
   .ficheiro { font: 13px/1.4 var(--mono); color: var(--texto-sec); overflow-wrap: anywhere; }
   .dica { font-size: 12.5px; color: var(--texto-sec); }
-  .valor .btn-principal, .valor .btn { width: auto; min-width: 200px; }
+  .valor .btn-principal { width: auto; min-width: 200px; }
 
   /* Etiquetas para juntar (1.10) */
   .campo-nome {
@@ -235,7 +235,7 @@
   .ignorados summary { cursor: pointer; }
   .ignorados div { margin-top: 8px; max-height: 24vh; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
   .linha-combinado { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; }
-  .linha-combinado .btn-principal, .linha-combinado .btn { width: auto; min-width: 200px; }
+  .linha-combinado .btn-principal { width: auto; min-width: 200px; }
   .resultado-combinar { padding: 16px 20px; display: grid; gap: 10px; }
   .resultado-combinar b { font: 600 16px/1.3 var(--display); }
   .tempo-combinar { font: 600 28px/1.1 var(--display); color: var(--texto); font-variant-numeric: tabular-nums; }
@@ -285,7 +285,7 @@
     .passo { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
     .stat { padding: 0 10px; }
     .stat b { font-size: 20px; }
-    .valor .btn-principal, .valor .btn { width: 100%; }
+    .valor .btn-principal { width: 100%; }
     .campo { flex-direction: column; }
     .campo .copiar { width: 100%; }
     #lista-ordem { max-height: 60vh; }
@@ -324,7 +324,7 @@
 
     <div class="rodape">
       <button class="btn-principal" id="btn-separar" type="button">PROCESSAR</button>
-      <div class="versao">Versão web 1.15.1</div>
+      <div class="versao">Versão web 1.14.2</div>
     </div>
   </aside>
 
@@ -1778,11 +1778,9 @@ const Logica = (() => {
   // Desde a 1.10.1 pede os ficheiros LEITURAS_EM_PARALELO de cada vez (numa pasta da rede, a espera
   // de cada pedido sobrepõe-se à dos outros), mas junta-os sempre pela ordem da lista.
   const LEITURAS_EM_PARALELO = 8;
-  async function juntarEtiquetas(etiquetas, { progresso = () => {}, emParalelo = LEITURAS_EM_PARALELO, titulo = "" } = {}) {
+  async function juntarEtiquetas(etiquetas, { progresso = () => {}, emParalelo = LEITURAS_EM_PARALELO } = {}) {
     if (!etiquetas.length) throw new Error("Não há encomendas para juntar.");
     const saida = await PDFLib.PDFDocument.create({ updateMetadata: false });
-    // O browser mostra este título no separador ao abrir o PDF (1.15); sem ele, mostra um código
-    if (titulo) saida.setTitle(titulo);
     const folhas = [];
     const pedidos = new Map();
     let proximo = 0;
@@ -2345,8 +2343,7 @@ function criarProgresso(el, tituloBase = document.title) {
     estadoPdf("A juntar…", "ativo");
     try {
       const res = await Logica.juntarEtiquetas(
-        atual.etiquetas.map(e => ({ nome: e.nome, ler: () => e.ficheiro.arrayBuffer() })),
-        { progresso, titulo: Logica.semExtensao(atual.nome) });
+        atual.etiquetas.map(e => ({ nome: e.nome, ler: () => e.ficheiro.arrayBuffer() })), { progresso });
       const soma = res.folhas.reduce((s, k) => s + k, 0);
       const folhas = await Logica.contarFolhas(res.bytes);
       if (folhas !== soma) {
@@ -2420,22 +2417,17 @@ function criarProgresso(el, tituloBase = document.title) {
     $("combinar-botao").replaceChildren(...botaoCombinado());
   }
 
-  // O PDF combinado, para abrir logo num separador do browser (1.15) ou descarregar: só existe quando
-  // as etiquetas foram juntas pela app. O botão azul é o Abrir; no Combinar + Inserção é o
-  // Descarregar, porque as folhas de inserção só estão validadas a imprimir fora do browser.
-  function botaoCombinado(abrirPrimeiro = true) {
+  // O PDF combinado para descarregar: só existe quando as etiquetas foram juntas pela app
+  function botaoCombinado() {
     const { nome, combinado: blob } = trabalho;
-    const classe = azul => (azul ? "btn-principal azul" : "btn");
-    const abrir = el("button", { className: classe(abrirPrimeiro), type: "button", textContent: "Abrir PDF combinado" });
-    abrir.addEventListener("click", () => abrirPdf(blob));
-    const baixar = el("button", { className: classe(!abrirPrimeiro), type: "button", textContent: "Descarregar PDF combinado" });
-    baixar.addEventListener("click", () => descarregar(blob, nome));
-    return [...(abrirPrimeiro ? [abrir, baixar] : [baixar, abrir]), el("span", { className: "ficheiro", textContent: nome })];
+    const botao = el("button", { className: "btn-principal azul", type: "button", textContent: "Descarregar PDF combinado" });
+    botao.addEventListener("click", () => descarregar(blob, nome));
+    return [botao, el("span", { className: "ficheiro", textContent: nome })];
   }
   function linhaCombinado(mostrar) {
     const linha = $("linha-combinado");
     linha.hidden = !mostrar;
-    linha.replaceChildren(...(mostrar ? botaoCombinado(false) : []));
+    linha.replaceChildren(...(mostrar ? botaoCombinado() : []));
   }
 
   // ---------------------------------------------------------------- separação
@@ -2556,7 +2548,6 @@ function criarProgresso(el, tituloBase = document.title) {
 
   // ---------------------------------------------------------------- resultado
   function atualizarVista() {
-    libertarAbertos();
     // Etiquetas por juntar (1.10): a lista à vista até haver resultado
     const lista = !!(pdf && pdf.etiquetas) && !trabalho;
     const combinado = !!trabalho && trabalho.modo === "combinar";
@@ -2647,8 +2638,8 @@ function criarProgresso(el, tituloBase = document.title) {
         passo("PDF", valor(botao, el("span", { className: "ficheiro", textContent: ficheiro.nome })),
           "Abrir no Acrobat e imprimir inteiro (Páginas: Tudo)."));
     } else if (trabalho.combinado) {
-      cartao.append(passo("PDF", valor(...botaoCombinado(false)),
-        "Descarregar e imprimir inteiro (Páginas: Tudo), num só trabalho. Abrir mostra-o no browser, para conferir."));
+      cartao.append(passo("PDF", valor(...botaoCombinado()),
+        "Descarregar, abrir e imprimir inteiro (Páginas: Tudo), num só trabalho."));
     } else {
       cartao.append(passo("PDF", valor(el("b", { textContent: trabalho.nome })),
         "Abrir no Acrobat e imprimir inteiro (Páginas: Tudo), num só trabalho."));
@@ -2865,36 +2856,6 @@ function criarProgresso(el, tituloBase = document.title) {
     $("linha-conferencia").dataset.tipo = folhasOriginal === plano.nOriginal && soma === plano.total ? "idle" : "erro";
     $("vista").scrollTop = 0;
     atualizarVista();
-  }
-
-  // Abrir o PDF num separador novo, sem passar pelas transferências (1.15). O endereço vive enquanto o
-  // separador estiver aberto (para recarregar, imprimir ou guardar) e só depois se liberta a memória.
-  let abertos = [];
-  function libertarAbertos() {
-    abertos = abertos.filter(({ url, janela }) => {
-      if (janela.closed) URL.revokeObjectURL(url);
-      return !janela.closed;
-    });
-  }
-  function abrirPdf(blob) {
-    // Com o browser definido para descarregar os PDFs, abrir só daria um ficheiro com um código no
-    // nome (1.15.1): diz-se como mudar. Lê-se a cada clique, porque a definição muda sem recarregar.
-    if (navigator.pdfViewerEnabled === false) {
-      mensagem("Este browser está definido para descarregar os PDFs em vez de os abrir.\n\n" +
-        "Para os abrir, no Chrome: escreva chrome://settings/content/pdfDocuments na barra de endereço, " +
-        "escolha «Abrir PDFs no Chrome» e carregue outra vez em Abrir. No Edge, procure «PDF» nas definições.\n\n" +
-        "Se preferir não mudar, use Descarregar.");
-      return;
-    }
-    libertarAbertos();
-    const url = URL.createObjectURL(blob);
-    const janela = window.open(url, "_blank");
-    if (!janela) {
-      URL.revokeObjectURL(url);
-      mensagem("O browser não deixou abrir o PDF num separador novo. Permita os pop-ups desta página, ou use Descarregar.");
-      return;
-    }
-    abertos.push({ url, janela });
   }
 
   function descarregar(blob, nome) {
