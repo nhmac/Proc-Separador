@@ -324,7 +324,7 @@
 
     <div class="rodape">
       <button class="btn-principal" id="btn-separar" type="button">PROCESSAR</button>
-      <div class="versao">Versão web 1.15</div>
+      <div class="versao">Versão web 1.15.1</div>
     </div>
   </aside>
 
@@ -2877,6 +2877,15 @@ function criarProgresso(el, tituloBase = document.title) {
     });
   }
   function abrirPdf(blob) {
+    // Com o browser definido para descarregar os PDFs, abrir só daria um ficheiro com um código no
+    // nome (1.15.1): diz-se como mudar. Lê-se a cada clique, porque a definição muda sem recarregar.
+    if (navigator.pdfViewerEnabled === false) {
+      mensagem("Este browser está definido para descarregar os PDFs em vez de os abrir.\n\n" +
+        "Para os abrir, no Chrome: escreva chrome://settings/content/pdfDocuments na barra de endereço, " +
+        "escolha «Abrir PDFs no Chrome» e carregue outra vez em Abrir. No Edge, procure «PDF» nas definições.\n\n" +
+        "Se preferir não mudar, use Descarregar.");
+      return;
+    }
     libertarAbertos();
     const url = URL.createObjectURL(blob);
     const janela = window.open(url, "_blank");
